@@ -1,0 +1,1423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Code Bouquet</title>
+<meta name="claude:search" content="A pearl-white and blush-pink round pendant, made of the same pixel tiles as the flowers, pops into place at the ribbon knot on a thin satin loop and stays there; tap it to play or pause the music, and it glows while playing. An animated bouquet of stargazer lilies, roses and pink and white tulips, made of pixel tiles carrying code words. Tiny blossoms, sparkles and petals bubble up from the ribbon and pop into place from bottom to top on white, then sway while butterflies visit. Butterflies discover a hidden envelope; tap it to read a love letter. Drag to rotate in 3D, scroll or pinch to zoom, double-click to replay.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden;background:#fff;color:#4a1a2c;font-family:monospace}
+canvas{display:block;touch-action:none;cursor:grab}
+:root{--hand:'Dancing Script','Segoe Script','Snell Roundhand',cursive;--rose:#b4476c;--ink:#5a2a3a}
+button:focus-visible{outline:2px solid var(--rose);outline-offset:3px}
+#stage{position:fixed;inset:0;visibility:hidden;overflow:hidden}
+#stage.on{visibility:visible}
+#veil{position:absolute;inset:0;background:rgba(255,248,249,.8);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);opacity:0}
+#env{position:absolute;left:0;top:0;transform-origin:0 0;perspective:900px;visibility:hidden;filter:drop-shadow(0 10px 18px rgba(90,30,50,.2))}
+#env>*{position:absolute;display:block}
+#env .full{left:0;top:0;width:100%;height:100%}
+#env .flap{left:0;top:0;width:100%;height:100%;transform-origin:50% 0;transform-style:preserve-3d;z-index:4}
+#env .flap canvas{position:absolute;inset:0;width:100%;height:100%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+#env .flap canvas+canvas{transform:rotateX(180deg)}
+#env .card{left:7%;top:8%;width:86%;height:84%;z-index:2;background:#fffaf2;border-radius:4px;box-shadow:0 0 0 1px #ead8c4 inset;display:flex;align-items:center;justify-content:center;color:var(--rose);font:700 26px var(--hand)}
+#env .pocket{z-index:3}
+#env .seal{z-index:5}
+#sheetwrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 14px);box-sizing:border-box;pointer-events:none}
+#sheet{pointer-events:auto;visibility:hidden;position:relative;display:flex;flex-direction:column;width:100%;max-width:440px;max-height:100%;box-sizing:border-box;background:#fffaf2;color:var(--ink);border-radius:6px;box-shadow:0 24px 60px rgba(90,30,50,.22),0 2px 6px rgba(90,30,50,.12);font-family:var(--hand)}
+#sheet:focus{outline:0}
+#sheet::before{content:'';position:absolute;inset:9px;border:1px solid #efc3cf;border-radius:3px;pointer-events:none}
+#body{overflow:hidden;padding:34px clamp(26px,8vw,44px) 30px;font-size:clamp(23px,6vw,27px);font-weight:500;line-height:1.55}
+#body p{margin:0 0 .8em}
+#body .sign{text-align:right;margin:0;white-space:pre-line}
+#body .rest{visibility:hidden}
+#flourish{display:block;margin:0 auto 12px;width:54px;height:24px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#musichint{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);transform:translate(-50%,8px);z-index:5;max-width:88vw;box-sizing:border-box;padding:7px 18px;border-radius:999px;background:rgba(255,248,249,.92);color:var(--rose);border:1px solid #efc3cf;box-shadow:0 6px 18px rgba(90,30,50,.14);font:600 19px var(--hand);text-align:center;pointer-events:none;opacity:0;transition:opacity .6s,transform .6s}
+#musichint.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<button id="openletter" type="button" class="sr" hidden>Open the love letter</button>
+<button id="musicbtn" type="button" class="sr" aria-pressed="false">Play the music</button>
+<audio id="mp-audio" preload="none" loop></audio>
+<div id="musichint" role="status" aria-live="polite"></div>
+<div id="stage">
+ <div id="veil"></div>
+ <div id="env" aria-hidden="true"></div>
+ <div id="sheetwrap">
+  <div id="sheet" role="dialog" aria-modal="true" aria-label="Love letter" tabindex="-1">
+   <div id="body">
+    <svg id="flourish" viewBox="0 0 54 24" aria-hidden="true"><path d="M2 14q9-7 18-2M52 14q-9-7-18-2" fill="none" stroke="#93ad84" stroke-width="1.5" stroke-linecap="round"/><path d="M27 20C13 11 19 1 27 8c8-7 14 3 0 12z" fill="#e98ead"/></svg>
+    <div id="words" aria-hidden="true"></div>
+    <div id="full" class="sr"></div>
+   </div>
+  </div>
+ </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true});}catch(e){document.body.textContent='This bouquet needs WebGL. Try another browser.';return;}
+let CELL=Math.min(innerWidth,innerHeight)<700?.064:.048;
+renderer.setClearColor(0xffffff,1);
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(34,1,.1,100);
+const CH='lily()bom[]rse{}a<>f-pn01=;zu,';
+const MSG='bibi'; // the words every tile spells (only the pendant's plain '-' tiles keep their shape)
+const cv=document.createElement('canvas');cv.width=cv.height=384;
+const cx=cv.getContext('2d');cx.font='bold 56px monospace';cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='#fff';
+[...CH].forEach((g,i)=>cx.fillText(g,(i%6)*64+32,(i/6|0)*64+34));
+const atlas=new THREE.CanvasTexture(cv);atlas.flipY=false;atlas.anisotropy=4;
+const uTime={value:0};
+const material=(sway,mode=0)=>new THREE.ShaderMaterial({side:THREE.DoubleSide,
+uniforms:{uTime,uMap:{value:atlas},uSway:{value:sway},uMode:{value:mode},uBorn:{value:0},uLate:{value:0}},
+vertexShader:`
+attribute vec3 aPos,aT,aB,aStart,aColor,aCenter;
+attribute vec2 aSize;
+attribute vec4 aData; // delay, glyph, flex, seed
+uniform float uTime,uSway,uMode,uBorn,uLate;
+varying vec3 vCol,vN,vV;varying vec2 vUv;varying float vG,vOn,vF,vS;
+void main(){
+ float s=aData.w, bf=uMode, b=clamp(mix((uTime-.4-uLate-(aPos.y+4.5)*.55-s*.7)/1.7,(uTime-uBorn-s*.4-(aPos.y+.5)*.25)/.6,bf),0.,1.); // butterflies: about a second, not eight
+ float c=b-1., pop=1.+2.7*c*c*c+1.7*c*c, f=smoothstep(.35,1.,b);
+ vec3 bud=mix(vec3(sin(s*40.)*.3,-3.,.7+cos(s*23.)*.3),vec3(sin(s*40.),cos(s*23.),sin(s*57.))*1.1,bf); // butterflies gather from a little cloud around themselves
+ vec3 p=mix(bud,aPos,pop);
+ p.x+=sin(b*9.4+s*40.)*(1.-b)*mix(.8,.25,bf);
+ p.z+=sin(b*3.1416)*(.4+fract(s*17.)*.9)*mix(1.,.3,bf);
+ float live=smoothstep(8.,11.,uTime)*uSway, ph=aCenter.x*2.1+aCenter.y*1.3+aCenter.z;
+ vec3 d=aPos-aCenter;
+ p+=d*live*aData.z*.04*sin(uTime*.9+ph);
+ p+=cross(aT,aB)*live*aData.z*.035*sin(uTime*1.9+ph+d.x*4.+d.y*3.);
+ p.x+=live*.012*(p.y+4.)*sin(uTime*.65);
+ vec4 mv=modelViewMatrix*vec4(p,1.);
+ vec3 t=normalize(mat3(modelViewMatrix)*aT), bt=normalize(mat3(modelViewMatrix)*aB);
+ vec3 tt=normalize(mix(vec3(1,0,0),t,f)), bb=normalize(mix(vec3(0,1,0),bt,f));
+  float g=(1.-f)*(sin(uTime*2.+s*30.)*.8), cg=cos(g), sg=sin(g);
+ vec2 q=mat2(cg,sg,-sg,cg)*(position.xy*aSize*(1.+sin(b*3.1416)*mix(1.4,.7,bf)));
+ mv.xyz+=tt*q.x+bb*q.y;
+ vF=f; vS=s;
+ gl_Position=projectionMatrix*mv;
+ vN=cross(tt,bb); vV=-mv.xyz; vUv=vec2(position.x+.5,.5-position.y);
+ vG=aData.y; vCol=aColor*(1.+live*.2*step(.97,fract(s*7.+uTime*.12))); vOn=b;
+}`,
+fragmentShader:`
+uniform sampler2D uMap;varying vec3 vCol,vN,vV;varying vec2 vUv;varying float vG,vOn,vF,vS;
+void main(){
+ if(vOn<=0.)discard;
+ if(vF<.9){
+  vec2 p=vec2(vUv.x*2.-1.,1.-vUv.y*2.); float kind=fract(vS*7.31); bool cutOut;
+  if(kind<.45)cutOut=length(p)>.68+.32*cos(5.*atan(p.y,p.x));
+  else if(kind<.7)cutOut=sqrt(abs(p.x))+sqrt(abs(p.y))>1.1;
+  else cutOut=abs(p.x)>.7*(1.-p.y*p.y);
+  if(cutOut)discard;
+ }
+ vec2 uv=vUv; if(!gl_FrontFacing)uv.x=1.-uv.x;
+ vec2 c=vec2(mod(vG,6.),floor(vG/6.+.01));
+ float tx=texture2D(uMap,(c+uv)/6.).a;
+ vec3 n=normalize(vN); if(!gl_FrontFacing)n=-n;
+ vec3 L=normalize(vec3(-.5,.65,.6));
+ float light=.55+.6*max(dot(n,L),0.);
+ float spec=pow(max(dot(n,normalize(L+normalize(vV))),0.),18.)*.16;
+ float l=dot(vCol,vec3(.3,.59,.11));
+ vec3 ink=l>.7?vCol*vec3(.7,.5,.58):mix(vCol,vec3(1.,.9,.92),.5);
+ gl_FragColor=vec4(mix(vCol,ink,tx)*mix(1.,light,vF)+spec,1.);
+}`});
+
+const V=(x,y,z)=>new THREE.Vector3(x,y,z), C=h=>new THREE.Color(h);
+const mixC=(a,b,t)=>C(a).lerp(C(b),Math.max(0,Math.min(1,t)));
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), rnd=(a,b)=>b+Math.random()*(a-b);
+let buf;
+const reset=()=>buf={aPos:[],aT:[],aB:[],aStart:[],aColor:[],aCenter:[],aSize:[],aData:[]};
+// tile a parametric surface in even rows so words follow its curves
+// keep flowers and leaves inside the wrapper so nothing pokes through it
+let tuck=true;
+function fit(p){
+ const th=Math.atan2(p.x,p.z), top=paper(th,1,0).y, s=(p.y+2.9)/(top+2.9);
+ if(s>0&&s<1){const e=paper(th,s,0), lim=Math.hypot(e.x,e.z)-.14, r=Math.hypot(p.x,p.z);if(r>lim){p.x*=lim/r;p.z*=lim/r;}}
+ return p;
+}
+function surf(P,color,word,center,delay,flex){
+ if(word!=='-')word=MSG;
+ if(tuck){const Q=P;P=(u,v)=>fit(Q(u,v));}
+ let len=0,q=P(0,0);
+ for(let i=1;i<=8;i++){const p=P(0,i/8);len+=p.distanceTo(q);q=p;}
+ const rows=Math.max(1,Math.ceil(len/CELL));
+ for(let j=0;j<rows;j++){
+  const v=(j+.5)/rows; let w=0,o=P(-1,v);
+  for(let i=1;i<=8;i++){const p=P(i/4-1,v);w+=p.distanceTo(o);o=p;}
+  const cols=Math.max(1,Math.ceil(w/CELL));
+  for(let i=0;i<cols;i++){
+   const u=(i+.5)/cols*2-1, p=P(u,v);
+   const t=P(u+.01,v).sub(P(u-.01,v)).normalize();
+   let b=P(u,v+.005).sub(P(u,v-.005));
+   b.addScaledVector(t,-b.dot(t)).normalize();
+   if(b.y<0){t.negate();b.negate();}
+   const c=color(u,v), a=Math.random()*6.283, R=rnd(16,10);
+   buf.aPos.push(p.x,p.y,p.z);buf.aT.push(t.x,t.y,t.z);buf.aB.push(b.x,b.y,b.z);
+   buf.aStart.push(Math.cos(a)*R,Math.sin(a)*R,rnd(4,-4));
+   buf.aColor.push(c.r,c.g,c.b);buf.aCenter.push(center.x,center.y,center.z);
+   buf.aSize.push(w/cols*1.12,len/rows*1.12);
+   buf.aData.push(delay+v*.9,Math.max(0,CH.indexOf(word[(i+j*3)%word.length])),flex*v,Math.random());
+  }
+ }
+}
+function mesh(mat){
+ const base=new THREE.PlaneGeometry(1,1), g=new THREE.InstancedBufferGeometry();
+ g.index=base.index;g.setAttribute('position',base.attributes.position);
+ for(const k in buf)g.setAttribute(k,new THREE.InstancedBufferAttribute(new Float32Array(buf[k]),k==='aData'?4:k==='aSize'?2:3));
+ g.instanceCount=buf.aData.length/4;
+ const m=new THREE.Mesh(g,mat);m.frustumCulled=false;return m;
+}
+reset();
+const HUB=V(0,1,0), HEADS=[];
+function flower(dir,dist){
+ const n=V(...dir).normalize(), c=HUB.clone().addScaledVector(n,dist);
+ if(dist)HEADS.push(c);
+ const X=V(0,1,0).cross(n).normalize(), Y=n.clone().cross(X);
+ return {c,at:(x,y,z)=>c.clone().addScaledVector(X,x).addScaledVector(Y,y).addScaledVector(n,z)};
+}
+// one even dome: every bloom gets its own spot, with the types alternating
+const SPOT=Array.from({length:36},(_,i)=>{const y=1-(i+.5)/36*1.15,a=i*2.39996,r=Math.sqrt(1-y*y);return [Math.sin(a)*r,y,Math.cos(a)*r];});
+// stargazer lilies over the dome
+[[0,-.2,1],[-.97,.12,.28],[.97,.15,.25],[-.58,.66,.5],[.3,.66,.7],[-.08,1,.15],[.75,.66,.1],[-.5,.7,-.55],[.5,.7,-.55],[0,.25,-1]]
+.forEach((d,li)=>{
+ const F=flower(d,li?2.7:2.95), R=li?.98:1.3, delay=4.4+li*.35;
+ for(let i=0;i<6;i++){
+  const a=i*1.0472+li*.5, inner=i%2, L=R*(inner?1:.92), W=R*(inner?.36:.27), ca=Math.cos(a), sa=Math.sin(a);
+  surf((u,v)=>{
+   const r=.04+v*L, s=u*W*Math.pow(Math.sin(Math.PI*clamp(v*.86+.1,0,1)),.75);
+   const z=R*(.75*v-.65*v*v*v)+Math.abs(u)*W*.35*(1-v*.5)+Math.sin(v*22)*.015*u*u+inner*.04;
+   return F.at(ca*r-sa*s,sa*r+ca*s,z);
+  },(u,v)=>{
+   if(Math.abs(u)>.82||v>.94)return C('#fbe3ea');
+   if(Math.abs(u)<.09&&v<.7)return C('#f6d3b0');
+   if(v<.6&&Math.sin(u*23+i)*Math.sin(v*47)>.82)return C('#4d0822');
+   return mixC('#8c1244','#f28fb0',Math.abs(u)*.7+v*.45);
+  },'lily()bloom[]',F.c,delay,1);
+ }
+ for(let i=0;i<6;i++){
+  const a=i*1.0472+li+.5, k=R*rnd(.55,.4), h=R*rnd(.6,.45);
+  const stem=t=>F.at(Math.cos(a)*k*t,Math.sin(a)*k*t,h*Math.sqrt(t));
+  surf((u,v)=>stem(.02+v*.98).add(V(u*.018,0,0)),()=>C('#f1c9c4'),'01',F.c,delay+1,.6);
+  const tip=stem(1);
+  surf((u,v)=>tip.clone().add(V(u*.11*Math.sin(v*3.14),(v-.5)*.1,.02*(1-u*u))),()=>C('#a9521a'),'10',F.c,delay+1.3,.6);
+ }
+});
+// roses between them
+const PAL=[['#b08c78','#e6cdb4','#fbeedd'],['#6b1635','#bd4e76','#f0a9bc'],['#8c3f49','#d98d92','#f8cfc6']];
+[[-.22,.25,.95,0],[.36,.18,.91,0],[0,.6,.8,1],[-.58,.08,.81,2],[.65,.02,.76,2],[-.35,-.15,.92,1],[.45,-.18,.87,1],[-.85,.45,.28,2],[.6,.45,.66,1],[-.25,.9,.36,0],[.3,.92,-.2,2],[-.9,.3,-.35,1],[.9,.3,-.35,0],[0,.8,-.6,2]]
+.forEach(([x,y,z,p],ri)=>{
+ const F=flower([x,y,z],2.3), P=PAL[p], R=.6, M=15;
+ for(let i=0;i<M;i++){
+  const f=i/(M-1), a=i*2.39996, w=.9+.45*f;
+  surf((u,v)=>{
+   const vv=v*(1-.2*u*u*u*u), th=a+u*w;
+   const r=R*((.07+.93*f)*(Math.sin(vv*1.45)*.9+.1)+.16*f*f*vv*vv*vv*vv);
+   return F.at(Math.cos(th)*r,Math.sin(th)*r,R*((.9-.6*f)*vv+.22-.2*f-.14*f*Math.pow(vv,5)));
+  },(u,v)=>v>.93?C(P[2]):(v<.6?mixC(P[0],P[1],v/.6):mixC(P[1],P[2],(v-.6)*2)),'rose{}()',F.c,5+ri*.3+f,.9);
+ }
+});
+// leaves fanning out under the flowers
+for(let i=0;i<14;i++){
+ const a=i/14*6.283, n=V(Math.sin(a),0,Math.cos(a)), side=V(n.z,0,-n.x);
+ const o=HUB.clone().addScaledVector(n,2.1).add(V(0,-.65,0));
+ surf((u,v)=>o.clone().addScaledVector(n,v*.8).addScaledVector(side,u*.2*Math.sin(3.14*Math.pow(clamp(v,.02,.98),.8)))
+   .add(V(0,v*.55-v*v*.2+Math.abs(u)*.06,0)),
+  (u,v)=>Math.abs(u)<.12?C('#b5c9a0'):mixC('#5d7a55','#93ad84',v),'leaf<>',o,8+i*.04,.6);
+}
+// pink and white tulips
+const TUL=[['#a8285f','#ee6c9f','#ffc2d8'],['#e6cfc4','#fbeee8','#fffefb']];
+[[-.7,.6,-.2,0],[.7,.6,-.3,1],[-.3,1,-.3,1],[.25,1,.3,0],[-.6,.3,-.75,0],[.6,.3,-.75,1],[-.8,-.1,.6,1],[.8,-.02,.6,1],[-.15,.8,.58,1],[.55,.45,.7,1],[-.78,.45,.43,1],[.12,.4,.9,1]]
+.forEach(([x,y,z,p],ti)=>{
+ const d=V(x,y,z).normalize(), F=flower([d.x,d.y+.7,d.z],0), P=TUL[p], R=.6;
+ const base=HUB.clone().addScaledVector(d,p?2.75:2.4);
+ HEADS.push(base);
+ for(let i=0;i<6;i++){
+  const a=i*1.0472+ti, inner=i%2;
+  surf((u,v)=>{
+   const th=a+u*.72*Math.sqrt(Math.max(.02,1-v*v*v)), r=R*(.55*Math.sin(v*2.25)+.07)*(inner?.86:1);
+   return F.at(Math.cos(th)*r,Math.sin(th)*r,R*(1.3*v-.25)).sub(F.c).add(base);
+  },(u,v)=>Math.abs(u)>.8?C(P[2]):mixC(P[0],P[1],v*1.3+inner*.15),'tulip()',base,5.6+ti*.15,.8);
+ }
+});
+// filler blooms: an even inner layer that closes the gaps between the big flowers
+const FILL=[PAL[0],PAL[2],TUL[1],PAL[1]];
+for(let i=0;i<30;i++){
+ const y=1-(i+.5)/30*1.2, a=i*2.39996, r=Math.sqrt(1-y*y), d=[Math.sin(a)*r,y,Math.cos(a)*r];
+ const F=flower(d,1.75), P=FILL[i%4], R=.56, M=9;
+ for(let j=0;j<M;j++){
+  const f=j/(M-1), b=j*2.39996+i, w=1+.45*f;
+  surf((u,v)=>{
+   const vv=v*(1-.2*u*u*u*u), th=b+u*w, q=R*((.07+.93*f)*(Math.sin(vv*1.45)*.9+.1)+.14*f*f*vv*vv*vv*vv);
+   return F.at(Math.cos(th)*q,Math.sin(th)*q,R*((.85-.6*f)*vv+.2-.2*f));
+  },(u,v)=>v>.9?C(P[2]):mixC(P[0],P[1],v),'rose{}()',F.c,8,.6);
+ }
+}
+// folded paper wrapper all around, low at the front, high behind
+function paper(th,s,off){
+ const back=(1-Math.cos(th))/2, top=.1+2.3*Math.pow(back,1.4)+.55*Math.pow(Math.abs(Math.sin(th*2)),4);
+ const r=.42+(2.75+off)*Math.pow(s,.9)+.14*s*Math.sin(th*9+off*20);
+ return V(Math.sin(th)*r,-2.9+s*(top+2.9),Math.cos(th)*r);
+};
+// a few deep-green leaves showing between the blooms
+[[-.45,-.05,.89,-1],[.55,.22,.8,1],[-.2,.55,.81,-1],[-.75,.3,.59,-1],[.2,-.05,.98,1]].forEach(([x,y,z,k])=>{
+ const o=HUB.clone().add(V(x,y,z).multiplyScalar(2.35));
+ surf((u,v)=>o.clone().add(V(k*v*.55+u*.22*Math.sin(3.14*clamp(v,.03,.97))*.6,v*.6-u*k*.2*Math.sin(3.14*v),v*.35)),
+  (u,v)=>Math.abs(u)<.1?C('#6f8f58'):mixC('#10301c','#3f6238',v),'leaf<>',o,8,.5);
+});
+// stems from the tie up to each bloom, with small leaves where the lower part was empty
+const green=(u,v)=>mixC('#3f6238','#8fae72',.5+u*.5);
+HEADS.forEach((head,i)=>{
+ const a=V(Math.sin(i)*.15,-2.7,Math.cos(i)*.15), end=head.clone();
+ surf((u,v)=>a.clone().lerp(end,v).add(V(u*.05,-Math.sin(v*3.1416)*.25,0)),green,'01',a,8,0);
+});
+for(let i=0;i<40;i++){
+ const a=i*2.39996, n=V(Math.sin(a),0,Math.cos(a)), side=V(n.z,0,-n.x);
+ const o=V(0,-.5+(i%4)*.3,0).addScaledVector(n,1.1+(i%3)*.35);
+ surf((u,v)=>o.clone().addScaledVector(n,v*.5).addScaledVector(side,u*.2*Math.sin(3.14*clamp(v,.03,.97))).add(V(0,v*.75,0)),
+  (u,v)=>Math.abs(u)<.12?C('#b5c9a0'):green(u,v),'leaf<>',o,8,.5);
+}
+// cut stem ends below the wrapper
+for(let i=0;i<9;i++){
+ const a=i*2.39996, r=.15+.07*i, x=Math.sin(a)*r, z=Math.cos(a)*r;
+ surf((u,v)=>V(x*(.6+v*.5)+u*.06,-3.9-v*(.9+(i%3)*.15),z*(.6+v*.5)),green,'01',V(0,-2.9,0),8,0);
+}
+tuck=false;
+for(const [off,d] of [[0,9.2],[.22,9.6]])
+ surf((u,v)=>paper(u*Math.PI,v*(off?.93:1),off),(u,v)=>v>.955-.025*Math.abs(Math.sin(u*40))||(!off&&Math.sin(u*48)*Math.sin(v*34)>.9)?C('#fff1f5'):mixC('#8d4a65','#dca0b1',v*.7+Math.sin(u*28)*.22+off),'[]-paper',HUB,d,0);
+const O=V(0,-2.9,0);
+surf((u,v)=>{const th=u*Math.PI,r=.42+.95*Math.sin(v*1.8)+.1*v*Math.sin(th*10);return V(Math.sin(th)*r,-2.9-v*1.35,Math.cos(th)*r);},
+ (u,v)=>mixC('#7d3854','#cf8a9f',.55+.45*Math.sin(u*31)),'[]-paper',O,10.3,0);
+// satin ribbon: band, bow loops, tails
+const silk=(u,v)=>mixC('#d3aab4','#fffaf8',1-Math.abs(u));
+surf((u,v)=>V(Math.sin(u*Math.PI)*.52,-3.05+v*.34,Math.cos(u*Math.PI)*.52),silk,'ribbon[]',O,11,0);
+// a bow on the front and on the back, so it shows from every side
+for(const side of [1,-1]){
+ for(const k of [-1,1]){
+  surf((u,v)=>{const t=v*6.283,l=(1-Math.cos(t))/2;return V(side*k*l*1.15,-2.88+Math.sin(t)*.4+u*.16*(.3+l)+l*.2,side*(.85+.3*Math.sin(t/2)+u*.05));},silk,'ribbon[]',O,11.3,0);
+  surf((u,v)=>V(side*(k*(.1+v*.75)+u*.17+.1*Math.sin(v*5)*k),-2.95-v*1.6+Math.abs(u)*.15*v,side*(.68+1.05*Math.sin(Math.min(v*2.1,1.57))+.06*Math.sin(v*7))),silk,'ribbon[]',O,11.5,0);
+ }
+ surf((u,v)=>V(side*u*.2*Math.sin(.4+v*2.3),-3.08+v*.4,side*(.9+.08*(1-u*u))),silk,'ribbon[]',O,11.8,0);
+}
+const bouquet=new THREE.Group();bouquet.add(mesh(material(1)));scene.add(bouquet);
+
+// ───────── the music pendant: pearl disc on a satin loop, built from the same pixel tiles as the bouquet ─────────
+// It hangs from the front knot of the bow as a real pendulum (see "pendant physics" below): it swings, turns a little
+// and lags behind the bouquet. Everything is built once, at its final size, around the disc's own centre.
+const PEND=[], pm=material(1);pm.uniforms.uLate.value=1.3; // pops in a moment after the bow has formed
+const PS=.78; // pendant size relative to the original design (.78 = 22% smaller; use .75 to .8 for 20-25%)
+const PD={KY:-2.98,ZF:1.0,L:.85*PS,R:.33*PS,TH:.055*PS}; // knot height and depth, rod length (knot to disc centre), disc radius, half thickness
+(function(){
+ const saved=buf, cell0=CELL, KY=PD.KY, ZF=PD.ZF, R=PD.R, TH=PD.TH, S=PS, CY=KY-PD.L, K=R/.25;
+ const dome=r2=>.04*S*(1-r2/(R*R));
+ for(const side of [1]){ // one pendant only, on the front knot
+  const W=(x,y,z)=>V(side*x,y,side*z), KV=V(0,CY,side*ZF);
+  const bar=(ax,ay,bx,by,hw,z,col,word)=>{ax*=K;ay*=K;bx*=K;by*=K;hw*=K;const dx=bx-ax,dy=by-ay,l=Math.hypot(dx,dy);
+   surf((u,v)=>W(ax+dx*v+dy/l*hw*u,CY+ay+dy*v-dx/l*hw*u,z),()=>col,word,KV,0,0);};
+  const blob=(cx,cy,rx,ry,rot,z,col,word)=>{cx*=K;cy*=K;rx*=K;ry*=K;return surf((u,v)=>{const yn=2*v-1,xn=u*Math.sqrt(Math.max(0,1-yn*yn)),px=rx*xn,py=ry*yn,c=Math.cos(rot),s=Math.sin(rot);
+   return W(cx+px*c-py*s,CY+cy+px*s+py*c,z);},()=>col,word,KV,0,0);};
+  const face=(u,v)=>{const yn=2*v-1,xn=u*Math.sqrt(Math.max(0,1-yn*yn)),rr=Math.hypot(xn,yn),l=clamp(.5-(-xn*.5+yn*.6)*.5,0,1);
+   let c=mixC('#ffffff','#f4c1d2',l*l*.9+.05);
+   if(rr<.62)c=mixC(c,'#f8dbe4',.45);
+   if(rr>.86)c=mixC(c,'#eeaec4',.45+.3*l);
+   if(rr>.92)c=mixC(c,'#d9708f',.85);
+   if((xn+.4)**2+(yn-.45)**2<.03)c=C('#ffffff');
+   return c;};
+  const discP=z=>(u,v)=>{const yn=2*v-1,xn=u*Math.sqrt(Math.max(0,1-yn*yn));return W(R*xn,CY+R*yn,ZF+z*(TH+dome(R*R*(xn*xn+yn*yn))));};
+  // body: domed pearl face, back face and a rounded rim for thickness
+  buf=null;reset();CELL=cell0*.6*S;
+  surf(discP(1),face,'-',KV,0,0);
+  surf(discP(-1),face,'-',KV,0,0);
+  surf((u,v)=>{const th=u*Math.PI;return W(R*Math.cos(th),CY+R*Math.sin(th),ZF+TH-v*2*TH);},(u,v)=>mixC('#eaa3bb','#d4819e',(Math.sin(u*Math.PI)+1)/2*.6+.2),'-',KV,0,0);
+  // thin satin loop: two strands from the knot, tucked into a little slot in the top of the disc
+  CELL=cell0*.4*S;
+  const yTop=CY+R-.012*S, Lr=KY-yTop;
+  for(const sg of [-1,1])surf((u,v)=>W(sg*.06*S*Math.sin(v*Math.PI)+u*.02*S,KY-v*Lr,ZF+(.01+v*.06)*S),(u,v)=>mixC('#e98fae','#ffdbe7',1-Math.abs(u)),'ribbon[]',V(0,KY,side*ZF),0,0);
+  bar(-.03,(R-.022*S)/K,.03,(R-.022*S)/K,.009,ZF+TH+.012*S,C('#b03a64'),'-');
+  const body=mesh(pm);
+  // icons: a note while paused, a pause mark while playing
+  const zI=ZF+TH+.045*S, ink=C('#b03a64');
+  reset();CELL=cell0*.4*S;
+  blob(-.046,-.052,.03,.021,-.3,zI,ink,'-');blob(.036,-.026,.03,.021,-.3,zI,ink,'-');
+  bar(-.019,-.05,-.019,.062,.0075,zI,ink,'-');bar(.064,-.024,.064,.086,.0075,zI,ink,'-');bar(-.019,.062,.064,.086,.011,zI,ink,'-');
+  const note=mesh(pm);
+  reset();CELL=cell0*.4*S;
+  bar(-.03,-.066,-.03,.066,.014,zI,ink,'-');bar(.03,-.066,.03,.066,.014,zI,ink,'-');
+  const pause=mesh(pm);pause.visible=false;
+  // glow ring, only while the music plays: a halo of soft pink tiles around the disc.
+  // It is built in the very same frame as the disc (centre CY, ZF), so the two share one exact centre.
+  reset();CELL=cell0*.5*S;
+  surf((u,v)=>{const th=u*Math.PI,r=R*1.14+v*.045*S;return V(r*Math.cos(th),CY+r*Math.sin(th),ZF);},(u,v)=>mixC('#ffb3cb','#ff8fb5',v),'[]-paper',KV,0,0);
+  const halo=mesh(pm);
+  CELL=cell0;buf=saved;
+  // The pendant group's origin is the knot. pendUpdate() places and turns it in world space every frame.
+  const pend=new THREE.Group();
+  for(const m of [body,note,pause]){m.position.set(0,-KY,-ZF);pend.add(m);} // (puts the knot at the group's origin)
+  const hg=new THREE.Group();hg.position.set(0,CY-KY,0);hg.add(halo);halo.position.set(0,-CY,-ZF);hg.visible=false;pend.add(hg); // hg's origin is the disc centre, so the pulse scales about it
+  const hit=new THREE.Mesh(new THREE.CircleGeometry(.36,24),new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}));
+  hit.position.set(0,CY-KY,0);pend.add(hit); // dead centre of the disc
+  scene.add(pend);PEND.push({side,pend,note,pause,hg,hit});
+ }
+})();
+const _rc=new THREE.Raycaster(),_nd=new THREE.Vector2();
+function pendHit(e){
+ if(!PEND.length||time<2.5)return false;
+ const r=renderer.domElement.getBoundingClientRect();_nd.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));
+ scene.updateMatrixWorld();_rc.setFromCamera(_nd,cam);return _rc.intersectObjects(PEND.map(q=>q.hit)).length>0;
+}
+// ───────── pendant physics ─────────
+// <pend-physics>
+// The disc hangs on a rod of fixed length from the knot, so it can only ever turn about the knot: it can swing, lag and
+// bounce, but never drift away from the ribbon. The knot is carried along by the bouquet (turning, swaying), and the
+// disc follows with real inertia: drag the bouquet round and it trails behind, then swings back and settles.
+// Below the knot the wrapper flares out into a cone; the disc leans on it and can never sink in.
+const PG=8.2, PDAMP=1.05, LAT=.3; // gravity (sets the swing period, about 1.8 s), air drag, and the most it may swing sideways (stays clear of the bow tails)
+const PST={on:false,B:V(0,0,0),v:V(0,0,0),d:V(0,-1,0),P:V(0,0,0),tw:0,twv:0,yaw:0,rate:0};
+const _pP=V(0,0,0),_pS=V(0,0,0),_pB=V(0,0,0),_pe=V(0,0,0),_pt=V(0,0,0),_pX=V(0,0,0),_pY=V(0,0,0),_pZ=V(0,0,0),_pX0=V(0,0,0),_pZ0=V(0,0,0),_pM=new THREE.Matrix4();
+// radius of the paper cone below the ribbon (same surface as the wrapper's lower cone), at height y
+const coneR=y=>{const v=clamp((-2.9-y)/1.35,0,1);return .42+.95*Math.sin(v*1.8)+.1*v;};
+// points around the disc's back edge and glow ring that must stay outside the cone (x, y in units of the ring radius)
+const PSAMP=[[0,0],[0,-1],[.75,-.75],[-.75,-.75],[1,0],[-1,0],[.75,.75],[-.75,.75],[0,1]];
+// the disc's own axes: Y up the rod to the knot, Z out of its face (away from the bouquet's axis), X across; then a twist about the rod
+function pendFrame(d,P,tw){
+ _pY.copy(d).negate();
+ _pe.set(P.x,0,P.z);const l=_pe.length();if(l<1e-4)_pe.set(0,0,1);else _pe.divideScalar(l);
+ _pZ0.copy(_pe).addScaledVector(_pY,-_pe.dot(_pY)).normalize();
+ _pX0.crossVectors(_pY,_pZ0);
+ const c=Math.cos(tw),s=Math.sin(tw);
+ _pZ.copy(_pZ0).multiplyScalar(c).addScaledVector(_pX0,s);
+ _pX.copy(_pX0).multiplyScalar(c).addScaledVector(_pZ0,-s);
+}
+// if any part of the disc would sink into the cone, tip the rod outward (about the knot) until it just rests on it
+function pendPush(d,P,tw){
+ const L=PD.L,Rr=PD.R*1.22,tb=PD.TH+.014;
+ for(let it=0;it<6;it++){
+  pendFrame(d,P,tw);
+  let worst=0;
+  for(const [a,b] of PSAMP){
+   const x=P.x+d.x*L+_pX.x*a*Rr+_pY.x*b*Rr-_pZ.x*tb,
+         y=P.y+d.y*L+_pX.y*a*Rr+_pY.y*b*Rr-_pZ.y*tb,
+         z=P.z+d.z*L+_pX.z*a*Rr+_pY.z*b*Rr-_pZ.z*tb;
+   const need=coneR(y)+.03-Math.hypot(x,z);
+   if(need>worst)worst=need;
+  }
+  if(worst<1e-4)break;
+  _pt.set(P.x,0,P.z);const l=_pt.length()||1;_pt.divideScalar(l);
+  d.addScaledVector(_pt,worst/L*.9).normalize();
+ }
+}
+function pendReset(P){
+ PST.on=true;PST.P.copy(P);PST.v.set(0,0,0);PST.tw=PST.twv=0;PST.rate=0;PST.yaw=bouquet.rotation.y;
+ _pe.set(P.x,0,P.z).normalize();
+ PST.d.set(_pe.x*Math.sin(.45),-Math.cos(.45),_pe.z*Math.sin(.45)).normalize();
+ pendPush(PST.d,P,0);
+ PST.B.copy(P).addScaledVector(PST.d,PD.L);
+}
+function pendUpdate(dt,t){
+ if(!PEND.length)return;
+ bouquet.updateMatrixWorld();
+ // the knot, carried by the bouquet (including its small sideways sway, the same one the ribbon tiles make)
+ _pP.set(sm(8,11,t)*.012*(PD.KY+4)*Math.sin(t*.65),PD.KY,PD.ZF).applyMatrix4(bouquet.matrixWorld);
+ if(!PST.on||t<.3||PST.P.distanceTo(_pP)>.8||!isFinite(PST.B.x+PST.d.x))pendReset(_pP); // first frame, replay, or the bouquet was snapped round: start from rest
+ const d=PST.d, L=PD.L, pl=!!(window.__music&&window.__music.playing);
+ // how fast the bouquet is turning (smoothed)
+ const yaw=bouquet.rotation.y;
+ PST.rate+=(clamp((yaw-PST.yaw)/Math.max(dt,1e-3),-4,4)-PST.rate)*(1-Math.exp(-dt*10));PST.yaw=yaw;
+ // a light, wandering breeze (it stirs a little more while the music plays)
+ const A=1.15*(pl?1.3:1), wx=A*(Math.sin(t*.61+.4)+.55*Math.sin(t*1.37+2.1)), wz=A*.7*(Math.sin(t*.47+1.1)+.5*Math.sin(t*1.13));
+ const n=Math.max(1,Math.min(8,Math.ceil(dt/.008))), h=dt/Math.max(1,n), v=PST.v;
+ for(let i=1;i<=n;i++){
+  _pS.lerpVectors(PST.P,_pP,i/n); // where the knot is during this sub-step
+  v.x+=wx*h;v.y-=PG*h;v.z+=wz*h;
+  v.multiplyScalar(Math.exp(-PDAMP*h));
+  _pB.copy(PST.B).addScaledVector(v,h);        // free flight of the disc centre
+  d.copy(_pB).sub(_pS).normalize();            // the rod: the disc can only turn about the knot
+  _pe.set(_pS.x,0,_pS.z);const el=_pe.length()||1;_pe.divideScalar(el);
+  _pt.set(_pe.z,0,-_pe.x);                     // sideways, along the bouquet's surface
+  const lat=d.dot(_pt);
+  if(Math.abs(lat)>LAT){d.addScaledVector(_pt,Math.sign(lat)*LAT-lat).normalize();}
+  if(d.y>-.3){d.y=-.3;d.normalize();}          // never swings up past the knot
+  pendPush(d,_pS,PST.tw);                      // and never into the paper
+  _pB.copy(_pS).addScaledVector(d,L);
+  v.copy(_pB).sub(PST.B).divideScalar(h);
+  const sp=v.length();if(sp>6)v.multiplyScalar(6/sp);
+  PST.B.copy(_pB);
+ }
+ PST.P.copy(_pP);
+ // a gentle twist about the rod, like a pendant on a ribbon: it trails the bouquet's turning and turns a little as it swings
+ _pe.set(_pP.x,0,_pP.z);{const el=_pe.length()||1;_pe.divideScalar(el);}
+ _pt.set(_pe.z,0,-_pe.x);
+ const tgt=clamp(-PST.rate*.5,-.35,.35)+.8*d.dot(_pt)+.1*Math.sin(t*.8+1.3)+.06*Math.sin(t*1.9);
+ PST.twv+=(9*(tgt-PST.tw)-1.6*PST.twv)*dt;PST.tw=clamp(PST.tw+PST.twv*dt,-.5,.5);
+ // place the pendant: origin at the knot, turned to the disc's own axes
+ pendFrame(d,_pP,PST.tw);
+ _pM.makeBasis(_pX,_pY,_pZ);
+ const q=PEND[0].pend;q.position.copy(_pP);q.quaternion.setFromRotationMatrix(_pM);
+}
+// a tap sets it swinging a little, across the view
+function pendPoke(){
+ const r=V(1,0,0).applyQuaternion(cam.quaternion);r.y=0;if(r.lengthSq()<1e-4)return;r.normalize();
+ PST.v.addScaledVector(r,(Math.random()<.5?-1:1)*1.1);
+}
+// </pend-physics>
+// ───────── a map of the real bouquet, so the butterflies can keep clear of it ─────────
+// Every third tile (centre + radius) is binned into a coarse grid in bouquet space. probe() tells how far a
+// point is from the nearest surface and which way is out, so wings never sink into petals or paper.
+const MAP=(()=>{
+ const P=buf.aPos,S=buf.aSize,N=S.length/2,CELLS=.5,O=-8,DIM=32,keep=[];
+ for(let i=0;i<N;i+=3)keep.push(i);
+ const cell=i=>{const c=k=>clamp(Math.floor((P[i*3+k]-O)/CELLS),0,DIM-1);return (c(0)*DIM+c(1))*DIM+c(2);};
+ const cs=new Int32Array(DIM*DIM*DIM+1);
+ for(const i of keep)cs[cell(i)+1]++;
+ for(let c=0;c<DIM*DIM*DIM;c++)cs[c+1]+=cs[c];
+ const fill=cs.slice(0,DIM*DIM*DIM), tp=new Float32Array(keep.length*4);
+ for(const i of keep){const k=fill[cell(i)]++;tp[k*4]=P[i*3];tp[k*4+1]=P[i*3+1];tp[k*4+2]=P[i*3+2];tp[k*4+3]=.5*Math.max(S[i*2],S[i*2+1])*.85;}
+ return{cs,tp,CELLS,O,DIM};
+})();
+const invB=new THREE.Matrix4();
+// the envelope is a solid too: wings stay in front of its face, never through it (see clearOf)
+let letterOn=false, letterS=1;const invL=new THREE.Matrix4(), letterN=V(0,0,1), _lq=new THREE.Quaternion(), _l=V(0,0,0), _q2=V(0,0,0);
+function probe(x,y,z,R,out){ // gap to the nearest tile (capped at R), and the unit direction away from the nearby surface
+ const{cs,tp,CELLS,O,DIM}=MAP;let best=R,sx=0,sy=0,sz=0;
+ if(x*x+y*y+z*z<81){
+  const lo=v=>Math.max(0,Math.floor((v-R-O)/CELLS)), hi=v=>Math.min(DIM-1,Math.floor((v+R-O)/CELLS));
+  const x0=lo(x),x1=hi(x),y0=lo(y),y1=hi(y),z0=lo(z),z1=hi(z);
+  for(let ix=x0;ix<=x1;ix++)for(let iy=y0;iy<=y1;iy++){
+   const base=(ix*DIM+iy)*DIM;
+   for(let k=cs[base+z0],e=cs[base+z1+1];k<e;k++){
+    const dx=x-tp[k*4],dy=y-tp[k*4+1],dz=z-tp[k*4+2],r=tp[k*4+3],d2=dx*dx+dy*dy+dz*dz,lim=R+r;
+    if(d2>lim*lim)continue;
+    const dd=Math.sqrt(d2),d=dd-r;if(d<best)best=d;
+    const w=(R-d)/(dd+1e-6);if(w>0){sx+=dx*w;sy+=dy*w;sz+=dz*w;}
+   }
+  }
+ }
+ const l=Math.hypot(sx,sy,sz);
+ if(l>1e-6&&best>.02)out.set(sx/l,sy/l,sz/l);else out.set(x,y-1,z).normalize(); // touching or inside: straight out from the middle
+ return best;
+}
+
+// ───────── the story, in seconds (the bouquet is fully formed at about 8) ─────────
+const T={
+ settle:9,    // the bouquet is fully formed at about 8: after a lap or so the butterflies ease down onto it (one after another)
+ fly:19,      // the lavender one leaves its circling and heads for the hidden letter (a few seconds after the music starts)
+ find:22,      // it reaches the letter and hovers
+ out:24,      // the envelope starts to slide out
+ slide:3.4,   // how long it takes to draw the envelope out
+ leave:28.5,  // it has let go and drifts back to the flowers
+ free:31      // the bouquet starts its slow turning
+};
+// the music visit: the pink butterfly flies round to the pendant, reaches in to tap it (the music starts), and drifts away again
+const MU={go:10.2,arrive:12.8,press:14.2,leave:16.2};
+const MUSIC=0, FIND=1; // which butterfly visits the pendant, and which one finds and carries the letter
+const STL=[MU.leave+.6, T.leave+.4, T.settle+2.4]; // when each one finally eases down onto a bloom
+// the return trip, in seconds from the moment the sealed letter floats free
+const CT={
+ approach:3.2,          // both butterflies fly in and take hold of the side edges
+ lift0:3.4,lift1:5.2,   // together they raise the envelope
+ go0:4.6,go1:10.2,      // the shared journey toward the viewer; the envelope grows as it comes closer
+ dis0:10.2,dis1:13.6,   // in the foreground it melts away into glowing particles
+ rel0:11.6,rel1:13.0,   // the butterflies let go
+ leave0:14.6,leave1:19.2 // and fly off in wide circles round the bouquet, scattering the dust
+};
+const OM=5.6, PH=[0,.75]; // shared wingbeat speed, and a slight offset between the two
+const FOOT_Y=.62, FOOT=V(0,-FOOT_Y,0);
+const Z=V(0,0,0);
+// each butterfly is born from particles down at the ribbon, climbs out into its own tilted 3D ring and orbits the whole bouquet:
+// low in front, level at the sides, high over the back (so it is seen all the way round). Pink goes clockwise, lavender
+// counter-clockwise (seen from above), each at its own speed, height, tilt and distance
+const ORB=[
+ {born:1.3,dir:-1,w:.92,y0:-3.3,yc:4.1,A:2.5,e0:.5,rmin:3.3,a0:.5,ph:0},
+ {born:2.0,dir:1,w:.9,y0:-3.5,yc:4.6,A:2.0,e0:.9,rmin:3.9,a0:-.6,ph:2.3},
+ {born:2.7,dir:-1,w:.95,y0:-3.2,yc:3.9,A:2.6,e0:.7,rmin:3.0,a0:1.3,ph:4.1}];
+const flies=[['#d63d7a','#ff9fc0',.29,0],['#b39bdd','#f4eeff',.23,2.2],['#e9ad8c','#fff4e6',.26,4.3]].map(([edge,fc,speed,ph],i)=>{
+ const g=new THREE.Group(), wings=[], bm=material(0,1);bm.uniforms.uBorn.value=ORB[i].born;
+ for(const k of [-1,1]){
+  reset();
+  for(const [y0,L,H] of [[.16,.75,.25],[-.2,.52,.2]])
+   surf((u,v)=>V(k*v*L,y0+u*H*Math.sin(3.14*clamp(v*.85+.08,0,1))+(y0>0?v*.22:-v*.12),y0>0?.012:0),(u,v)=>Math.abs(u)>.8||v>.88?C('#7d3d58'):mixC(fc,edge,v),'<>{}',Z,-20,0);
+  surf((u,v)=>V(u*.03,v*.6-.3,.02),()=>C('#4a1a2c'),'01',Z,-20,0);
+  const w=mesh(bm);g.add(w);wings.push(w);
+ }
+ // slender legs that reach out to whatever the butterfly is holding (re-aimed every frame by footTo)
+ const legs=new THREE.Group(), legMat=new THREE.MeshBasicMaterial({color:0x4a1a2c});
+ legs.visible=false;g.add(legs);
+ g.scale.setScalar(.8);scene.add(g);return{g,wings,legs,speed,ph,i,arc:{},sa:{},lift:0,sep:V(0,0,0),sepT:V(0,0,0),last:null};
+});
+const sm=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x);};
+const UP=V(0,1,0);
+// ───────── keeping butterflies in front of the bouquet, never in it ─────────
+const TAU=Math.PI*2, ZERO=V(0,0,0), HUBP=V(0,1,0);
+// how far the bouquet reaches out at a given height (flowers above, flared wrapper below), plus room to fly past
+const girth=y=>Math.max(Math.sqrt(Math.max(0,15.4-(y-1)*(y-1)))*sm(-.6,.9,y),.42+2.97*Math.pow(clamp((y+2.9)/3,0,1),.9))+.8;
+// travel from a to b by going round the bouquet in polar form (the short way, outside its silhouette), never across the middle
+function arcTo(a,b,u,st,way){
+ const ta=Math.atan2(a.x,a.z);let d=Math.atan2(b.x,b.z)-ta;d-=TAU*Math.round(d/TAU);
+ if(st.d!==undefined)d+=TAU*Math.round((st.d-d)/TAU); // keep to the same side as the last frame
+ else if(way&&d*way<0&&TAU-Math.abs(d)<3.7)d+=TAU*way; // setting off: pink goes round the right, lavender the left
+ st.d=d;
+ const th=ta+d*u, y=a.y+(b.y-a.y)*u, ra=Math.hypot(a.x,a.z), rb=Math.hypot(b.x,b.z);
+ const swing=Math.pow(Math.sin(Math.PI*u),1.5)*sm(.25,1.2,Math.abs(d)); // only bulge outward on a real trip round
+ // a smooth "whichever is larger" (a hard max would put a kink in the flight path, i.e. a sudden change of speed);
+ // the softness is scaled by `swing`, so at the very end of the trip it is exactly the destination radius
+ const A=ra+(rb-ra)*u, B=girth(y)*swing, r=.5*(A+B+Math.sqrt((A-B)*(A-B)+.3*swing));
+ return V(Math.sin(th)*r,y,Math.cos(th)*r);
+}
+// wing, body and tip samples (in the butterfly's own frame) that must stay clear of every petal and fold of paper
+const SAMP=[];
+for(const w of [0,1])for(const[x,y]of[[.74,.4],[.5,.32],[.26,.2],[.5,-.3],[.26,-.2]])SAMP.push([(w?1:-1)*x,y,w]);
+SAMP.push([0,.34,-1],[0,0,-1],[0,-.34,-1]);
+const OFF=SAMP.map(()=>V(0,0,0)), _q=V(0,0,0), _w=V(0,0,0), _n=V(0,0,0);
+function clearOf(f,p,flap,margin){ // nudge p outward until every sample is at least `margin` from the bouquet
+ if(Math.hypot(p.x,p.y-1,p.z)>7.5)return;
+ const sc=f.g.scale.x;
+ SAMP.forEach(([x,y,w],k)=>{const a=w<0?0:(w?-flap:flap);OFF[k].set(x*Math.cos(a),y,-x*Math.sin(a)).multiplyScalar(sc).applyQuaternion(f.g.quaternion);});
+ for(let it=0;it<5;it++){
+  let worst=0;
+  for(let k=0;k<OFF.length;k++){
+   _q.copy(p).add(OFF[k]).applyMatrix4(invB);
+   const gap=probe(_q.x,_q.y,_q.z,margin+.25,_w);
+   if(margin-gap>worst){worst=margin-gap;_n.copy(_w).applyQuaternion(bouquet.quaternion);}
+  }
+  if(letterOn){ // the letter's face: a point over the envelope must stay in front of it by LM
+   const LM=.09;_l.copy(p).applyMatrix4(invL);
+   if(_l.z*letterS>-.35){ // (a butterfly well behind it is simply elsewhere)
+    for(let k=0;k<OFF.length;k++){
+     _l.copy(p).add(OFF[k]).applyMatrix4(invL);
+     if(Math.abs(_l.x)<WID/2+LM/letterS&&Math.abs(_l.y)<HGT/2+LM/letterS){
+      const def=LM-_l.z*letterS;if(def>worst){worst=def;_n.copy(letterN);}
+     }
+    }
+   }
+  }
+  if(worst<.005)break;
+  p.addScaledVector(_n,worst+.01);
+ }
+}
+// the push away from the bouquet is worked out from the path alone (and for a fixed wing pose, so wingbeats can never make
+// the butterfly twitch), then eased in and out: it glides clear of a petal instead of being snapped away from it
+const _r=V(0,0,0), _bq=new THREE.Quaternion();
+function steer(f,p,flap,margin){
+ _r.copy(p);clearOf(f,p,.55,margin);
+ _bq.copy(bouquet.quaternion).invert();
+ const need=p.sub(_r).applyQuaternion(_bq), sp=f.sp||(f.sp=V(0,0,0));
+ const err=need.distanceTo(sp), k=1-Math.exp(-dtNow*((need.lengthSq()>sp.lengthSq()?12:3)+40*Math.min(1,err/.4))); // a bigger shortfall closes faster, but never in one step
+ sp.lerp(need,k);
+ p.copy(_r).add(_q2.copy(sp).applyQuaternion(bouquet.quaternion));
+}
+// orientation: wings face `dir`, lean back by `tilt`, roll by `roll`
+const FACE=new THREE.Matrix4(), QX=new THREE.Quaternion(), QZ=new THREE.Quaternion(), AXX=V(1,0,0), AXZ=V(0,0,1);
+function pose(q,dir,tilt,roll){FACE.lookAt(dir,ZERO,UP);q.setFromRotationMatrix(FACE);return q.multiply(QX.setFromAxisAngle(AXX,tilt)).multiply(QZ.setFromAxisAngle(AXZ,roll));}
+const HQ=new THREE.Quaternion(), CQ=new THREE.Quaternion(), HD=V(0,0,1), CD=V(0,0,1);
+// holding the letter: wings open toward the viewer (and a little toward the letter's face), top tipped away from the letter
+function holdPose(f,cr,q){
+ HD.copy(cam.position).sub(cr.grip).normalize();
+ HD.lerp(cr.aim,.35+.65*(1-sm(-.3,.3,HD.dot(cr.aim)))).normalize(); // letter facing away from the viewer: face outward with it
+ return pose(q,HD,.12,-(f.i?-1:1)*.5+cr.roll*.6);
+}
+// ───────── circling the bouquet ─────────
+// how far the bouquet reaches out at a height (flower dome, wrapper, and the bow and tails at the ribbon)
+const hullR=y=>Math.max(Math.sqrt(Math.max(0,15.4-(y-1)*(y-1)))*sm(-.6,.9,y),(.42+2.97*Math.pow(clamp((y+2.9)/3,0,1),.9))*(1-sm(2.3,3.3,y)),1.9*sm(-5,-4.6,y)*(1-sm(-2.6,-2.1,y)));
+function orbit(f,t){
+ const o=ORB[f.i], tau=Math.max(0,t-o.born), u=clamp(tau/3.2,0,1);
+ // the angle never runs at a steady rate (slow while it is still rising out of the ribbon, and always drifting a little),
+ // so no two butterflies ever fall into step
+ const x=Math.min(tau/3,1), I=3*(x*x*x-.5*x*x*x*x)+Math.max(0,tau-3);
+ const phi=o.a0+o.dir*(o.w*(.4*tau+.6*I)+.45*(Math.sin(.31*tau+o.ph)-Math.sin(o.ph))+.2*(Math.sin(.113*tau+o.ph*2)-Math.sin(o.ph*2)));
+ // the tilted ring: low in front, high behind, with a gentle bob; eased up from the ribbon in the first few seconds
+ const ring=o.yc-o.A*Math.cos(phi)+.35*Math.sin(tau*.9+o.ph)+.15*Math.sin(tau*1.9+o.ph*2);
+ const y=o.y0+(ring-o.y0)*u*u*(3-2*u), k=sm(-3.2,0,y);
+ const hr=(hullR(y-.6)+2*hullR(y-.3)+3*hullR(y)+2*hullR(y+.3)+hullR(y+.6))/9; // softened, so the distance changes smoothly
+ const a=hr+.2+.35*k+o.e0*k*(1+.35*Math.sin(tau*.47+o.ph*2))+.15*k*Math.sin(tau*1.1+o.ph), b=1.7+(o.rmin-1.7)*sm(-2,2.5,y);
+ const r=.5*(a+b+Math.sqrt((a-b)*(a-b)+.25)); // a smooth "whichever is larger": outside the bouquet, and never too close to its axis
+ return V(Math.sin(phi)*r,y,Math.cos(phi)*r);
+}
+// safety net: if the camera has been moved so a butterfly would pass behind the bouquet, it rises (smoothly) until it is seen
+const _hq=V(0,0,0), _hd=V(0,0,0);
+function hiddenAt(p){
+ _hd.copy(cam.position).sub(p);const len=_hd.length();_hd.divideScalar(len);
+ for(let s=.6;s<Math.min(len,13);s+=.5){
+  _hq.copy(p).addScaledVector(_hd,s);
+  const hr=hullR(_hq.y); // only counts where the bouquet really is
+  if(_hq.y>-3&&hr>.05&&Math.hypot(_hq.x,_hq.z)<hr+.25)return true;
+ }
+ return false;
+}
+function liftFor(p){
+ let L=0;const y=p.y;
+ while(L<3.5){_hq.set(p.x,y+L,p.z);if(!hiddenAt(_hq))break;L+=.25;}
+ return L;
+}
+// ───────── settling down: resting places on the outer blooms ─────────
+// Each place is found by walking in from outside along a direction until the petals are reached, so a
+// butterfly lands on the surface (in bouquet space, so it turns with the bouquet). They hop between nearby places now and then.
+let RESTS_=null;const _ro=V(0,0,0), IQ=new THREE.Quaternion(), ID=V(0,0,1);
+function restSpots(){
+ if(RESTS_)return RESTS_;
+ RESTS_=[];
+ for(const d of SPOT){
+  const n=V(d[0],d[1],d[2]).normalize();
+  if(n.z<-.2)continue; // stay on the side the viewer sees
+  for(let r=5.2;r>2;r-=.08){
+   const q=HUBP.clone().addScaledVector(n,r);
+   if(probe(q.x,q.y,q.z,.5,_ro)<.2){
+    if(Math.hypot(q.x,q.z)>1.8&&q.distanceTo(HOME)>1.7&&q.distanceTo(REST)>1.7)RESTS_.push({pos:q,n:_ro.clone()});
+    break;
+   }
+  }
+ }
+ if(!RESTS_.length)RESTS_.push({pos:V(0,5,1.5),n:V(0,1,.3).normalize()});
+ return RESTS_;
+}
+function pickRest(f,from){
+ const R=restSpots(), taken=[];
+ for(const o of flies)if(o!==f&&o.idle){taken.push(o.idle.cur);if(o.idle.nxt)taken.push(o.idle.nxt);}
+ let ok=R.filter(r=>r!==from&&taken.every(o=>o.pos.distanceTo(r.pos)>2.6)&&(!from||from.pos.distanceTo(r.pos)<4.2));
+ if(!ok.length)ok=R.filter(r=>r!==from);
+ return ok.length?ok[Math.random()*ok.length|0]:null;
+}
+// where the butterfly is resting right now (world space), whether it is hopping, and which way the surface faces
+function idleAt(f,t){
+ let s=f.idle;
+ if(!s){const c=pickRest(f,null);s=f.idle={cur:c,nxt:null,t0:t,dwell:4+Math.random()*4,h0:0,hd:1.6};}
+ if(!s.nxt&&t-s.t0>s.dwell){const n=pickRest(f,s.cur);if(n){s.nxt=n;s.h0=t;s.hd=1.6+Math.random()*.8;}else s.t0=t;}
+ const lp=s.cur.pos.clone(), ln=s.cur.n.clone();let hop=0;
+ if(s.nxt){
+  const u=clamp((t-s.h0)/s.hd,0,1), e=u*u*(3-2*u);
+  lp.lerp(s.nxt.pos,e);ln.lerp(s.nxt.n,e).normalize();
+  hop=Math.sin(u*Math.PI);lp.addScaledVector(ln,hop*.5);
+  if(u>=1){s.cur=s.nxt;s.nxt=null;s.t0=t;s.dwell=7+Math.random()*7;}
+ }
+ lp.y+=Math.sin(t*1.3+f.ph)*.012;lp.x+=Math.sin(t*.8+f.ph*2)*.01; // a slow breath
+ return{pos:lp.applyMatrix4(bouquet.matrixWorld),nrm:ln.transformDirection(bouquet.matrixWorld),hop};
+}
+// A soft follower for the flight path: a critically damped spring (exact solution, so it is stable at any frame time) that
+// chases wherever the butterfly is meant to be. Whatever the targets, the petal avoidance or the hops do from one frame to
+// the next, the butterfly itself can only ever move smoothly: no twitch, no jump, no teleport. It keeps tracking all the
+// time (so blending it in or out is always seamless) and is only blended in as the butterfly settles.
+const _sd=V(0,0,0), _sn=V(0,0,0);
+function follow(f,p,w0){
+ const dt=Math.min(dtNow,.05), fv=f.fv||(f.fv=V(0,0,0));
+ if(!f.fp){f.fp=p.clone();fv.set(0,0,0);return f.fp;}
+ const ex=Math.exp(-w0*dt), fp=f.fp;
+ _sd.copy(fp).sub(p);                    // how far behind the target it is
+ _sn.copy(fv).addScaledVector(_sd,w0);   // (velocity + w0 * offset)
+ fv.addScaledVector(_sn,-w0*dt).multiplyScalar(ex);
+ fp.copy(p).add(_sd.addScaledVector(_sn,dt).multiplyScalar(ex));
+ return fp;
+}
+// where the pink butterfly hovers to tap the pendant: beside and a little above the disc, so the pendant stays in view
+function musicHover(pr){
+ cam.updateMatrixWorld();const ce=cam.matrixWorld.elements;
+ const B=PST.on?PST.B:V(0,PD.KY-PD.L,PD.ZF).applyAxisAngle(UP,bouquet.rotation.y);
+ const n=V(B.x,0,B.z), l=n.length();if(l<.2)n.set(0,0,1);else n.divideScalar(l);
+ const k=1-.4*pr; // reaches in toward the disc while it taps
+ return B.clone().addScaledVector(V(ce[0],ce[1],ce[2]),.66*k).addScaledVector(n,.85-.2*pr).add(V(0,.46*k,0));
+}
+function fly(f,t){
+ const o=ORB[f.i];
+ f.g.visible=t>o.born;
+ if(!f.g.visible){f.idle=null;f.last=null;f.fp=null;f.lift=0;f.sep.set(0,0,0);if(f.sp)f.sp.set(0,0,0);return;}
+ // 1. born from particles down at the ribbon while the flowers are still forming, then spiralling up round the whole bouquet
+ const st0=STL[f.i]; let rs0=sm(st0,st0+3.2,t); const side=f.i===1?-1:1;
+ rs0*=1-fairyW(f,t); // while they scatter the dust the two carriers circle freely instead of perching
+ let p=orbit(f,t);
+ // 2. once the bouquet is complete, each one spirals in, one after another, and makes a home on a bloom
+ let rs=0, idl=null;
+ if(rs0>0&&(idl=idleAt(f,t))){
+  rs=rs0;
+  if(rs<1){
+   // the last stretch comes in from outside along the surface normal, so it descends onto the bloom (slowing as it goes)
+   // instead of skimming through the petals; the offset shrinks smoothly to nothing, so touchdown lands exactly on the spot
+   const lh=.9*(1-sm(.4,1,rs));
+   p=arcTo(p,idl.pos.clone().addScaledVector(idl.nrm,lh),rs,f.sa,o.dir);
+  }
+  else{p=idl.pos.clone();f.sa.d=undefined;}
+ }else{if(t<STL[f.i])f.idle=null;f.sa.d=undefined;}
+ // keep in view while circling: rise over the bouquet rather than slip behind it (rarely needed)
+ // (it fades out as the butterfly settles, so by the time it lands it contributes nothing: no drop, no sudden jump)
+ if(rs0<1){const L=liftFor(p)*(1-rs0);f.lift+=(L-f.lift)*(1-Math.exp(-dtNow*(L>f.lift?5:1.2+3*rs0)));p.y+=f.lift*(1-rs0);}else f.lift=0;
+ // after the letter is read, both butterflies carry the envelope home together
+ const cr=(f.i<2&&carry&&carry.tgt)?carry.tgt[f.i]:null, cw=cr&&cr.w>0?cr.w:0;
+ // the letter: pink finds it first, lavender joins to help present it
+ let near=0, side2=1, hold=0;
+ if(f.i===MUSIC){
+  // round the bouquet to the pendant, hover beside it, reach in and tap it, then drift away
+  near=sm(MU.go,MU.arrive,t)*(1-sm(MU.leave,MU.leave+2.6,t));
+  const sb=f.sb||(f.sb={});
+  if(near>0){
+   const pr=Math.pow(Math.sin(Math.PI*clamp((t-(MU.press-.6))/1.5,0,1)),2);
+   p=arcTo(p,musicHover(pr),near,sb,0);
+  }else sb.d=undefined;
+ }
+ if(f.i===FIND){
+  const join=T.fly, meet=T.find;
+  near=sm(join,meet,t)*(1-sm(T.leave,T.leave+2.5,t))*(1-cw);
+  side2=1;
+  const beside=HOME.clone().add(V(1,.6,.7));
+  beside.x+=Math.sin(t*1.7+f.ph)*.07; beside.y+=Math.sin(t*2.9+f.ph)*.08;
+  {
+   // dip in, take the corner, pull, then let go
+   hold=sm(T.out-1.1,T.out,t)*(1-sm(T.out+T.slide,T.out+T.slide+1.1,t))*(1-cw);
+   beside.lerp(gripAt(t).add(V(.16,.17,.9)),hold);
+  }
+  beside.applyAxisAngle(UP,bouquet.rotation.y);
+  const arc=Math.sin(near*Math.PI);
+  if(near>0)p=arcTo(p,beside,near,f.sf||(f.sf={}),0);else if(f.sf)f.sf.d=undefined;
+  p.y+=arc*.3;
+ }
+ if(f.i!==FIND&&t>T.out-1.5&&t<T.leave+2&&cw<1){ // while pink draws the letter out, the others keep a polite distance from it
+  const hp=envelopeAt(t).applyAxisAngle(UP,bouquet.rotation.y), dv=p.clone().sub(hp), dl=dv.length(), room=2.6*sm(T.out-1.5,T.out-.5,t)*(1-sm(T.leave,T.leave+2,t))*(1-cw);
+  if(dl<room)p.addScaledVector(dv.divideScalar(dl||1),room-dl);
+ }
+ const hw=(cr&&cr.grip)?cw*cr.g:0; // how fully it is holding the envelope right now
+ if(cw>0){
+  // fly round the bouquet to the letter (and back again), feet on its edge while holding, clear of it once let go
+  let tg=cr.hover.clone();
+  if(cr.grip&&cr.g>0){
+   holdPose(f,cr,HQ);
+   tg.lerp(cr.grip.clone().addScaledVector(V(0,1,0).applyQuaternion(HQ),.14).addScaledVector(HD,.1),cr.g);
+  }
+  if(cw<.999){p=arcTo(p,tg,cw,f.arc,f.i<2?-side:0);p.y+=Math.sin(cw*Math.PI)*.3;}
+  else{p=tg;f.arc.d=undefined;} // fully there: the way round is picked afresh when it sets off again
+ }else f.arc.d=undefined;
+ // orientation: wings toward the viewer; while holding, spread and tipped away from the letter
+ CD.copy(cam.position).sub(p).normalize();
+ pose(CQ,CD,-.7,side2*.6*near*(1-hold)-.75*hold-o.dir*.2*(1-rs0)); // leaning a little into the turn while it circles
+ const rk=idl?sm(.5,1,rs)*(1-cw):0; // how settled it is (0 while still flying in or carrying the letter)
+ if(rk>0){ // resting: wings turn a little toward the surface it sits on, with a slow lazy sway
+  ID.copy(CD).lerp(idl.nrm,.35).normalize();
+  pose(IQ,ID,-.5,.12*Math.sin(t*.5+f.ph*3)+.08*Math.sin(t*.23+f.i));
+  CQ.slerp(IQ,rk);
+ }
+ if(hw>0){holdPose(f,cr,HQ);CQ.slerp(HQ,hw);}
+ f.g.quaternion.copy(CQ);
+ f.g.scale.setScalar(.8);
+ const wild=.65+.5*(.8+.2*Math.sin(t*.7+f.ph))*Math.sin(t*(13+f.i*1.7)+f.ph), gentle=.55+.42*Math.sin(t*6.5+f.i);
+ let flap=wild;
+ flap+=(gentle-flap)*sm(.75,1,near);
+ // beating hard while it pulls
+ {const ck=sm(T.out+T.slide,T.out+T.slide+1,t);flap+=(.55+.35*Math.sin(t*26)*(1-ck)+.28*Math.sin(t*14+f.ph)*ck-flap)*hold;}
+ // soft, unhurried wings while guiding, slower still once perched
+ if(cw>0)flap+=(cr.flap-flap)*cw;
+ if(rk>0){ // slow, soft wingbeats, now and then a little flutter, and quick beats while hopping
+  const m=(t+f.i*2.7)%6.5, fl=m<1?.3*Math.pow(Math.sin(m*13),2)*(1-m):0;
+  const calmW=clamp(.5+.28*Math.sin(t*1.5+f.ph*2)+fl,.15,1.1), hopW=.65+.45*Math.sin(t*20+f.i), hw2=Math.min(1,idl.hop*3);
+  flap+=(calmW+(hopW-calmW)*hw2-flap)*rk;
+ }
+ // never in the flowers or the paper: stay clear by a hand's breadth (closer while it holds the letter)
+ p.addScaledVector(f.sep,1-hw); // the gentle offset that keeps butterflies apart (not while gripping the letter)
+ steer(f,p,flap,.3-.16*Math.max(hw,hold)-.1*(f.i===MUSIC?near:0)-.18*rk*(1-(idl?Math.min(1,idl.hop*3):0)));
+ // from the moment it starts to settle, its flight is softened (not while it holds or carries the letter, which has to be exact)
+ {const fp=follow(f,p,16), sw=rs0*(1-Math.max(hold,hw,cw));if(sw>0)p.lerp(fp,sw);}
+ // last safety net: however a target moves, a butterfly never covers more ground in one frame than it could really fly
+ // (not while it grips the letter, which has to be followed exactly)
+ if(f.last&&hw<.02&&dtNow>.001){_q2.copy(p).sub(f.last);const m=22*dtNow;if(_q2.length()>m)p.copy(f.last).addScaledVector(_q2.normalize(),m);}
+ (f.last||(f.last=V(0,0,0))).copy(p);
+ f.g.position.copy(p);
+ f.wings[0].rotation.y=flap;f.wings[1].rotation.y=-flap;
+}
+// ───────── the love letter ─────────
+// Write your own words here. Each line in `lines` is one paragraph.
+const LETTER={
+ greeting:"To the girl who still feels like home,",
+ lines:[
+  "Hiii zi!! I know digital ra ni siya HAHAHAHA, but I hope you still like it. Actually, almost a month na ni nako gihimo, and karon ra jud nako na-decide nga ihatag nimo. I know medyo childish siya, but I still wanted to make something for you. Gusto lang nako nga naa koy mahatag nimo nga akong gi-effortan and gihimo with you in mind.",
+  "I tried to put together everything nga imong ganahan, from the colors to the flowers themselves. Mao jud ni akong na-visualize nga bouquet based sa imong mga gusto. I wanted it to be something nga I know you would appreciate, dili lang basta random nga akong gipili. I spent time choosing and arranging everything kay gusto nako nga ma-feel nimo nga gihimo jud ni para sa imoha. I wish I could give you this personally, but for now, mao sa ni akong little way of giving you something special.",
+  "Kabalo ko nga medyo lisod pa ang tanan karon, and I know naa pa tay mga butang nga need hinay-hinayon ug work out. Dili nako gusto nga magdali ta or pugson ang mga butang nga dili pa nato kaya. I just want to show you nga naa pa koy effort nga ihatag and that I'm willing to understand you better this time. I know nga dili enough ang words, mao nga I hope someday makita pud nimo through my actions.",
+  "I miss you, zi. I miss our random conversations, our little updates, jokes, and even those simple moments nga wala ra kaayo nato tagda sauna. I miss having you around and being able to share even the smallest things with you. Dili jud diay lalim nga ang mga butang nga naanad naka buhaton with someone kay kalit lang mawala. And honestly, I still find myself remembering those little things.",
+  "I don't know what the future holds for us, but I hope we get to make more memories together. Dili man kinahanglan nga mobalik dayon ta sa kung unsa ta sauna. I'm okay with taking things slowly, getting to know each other again, and learning from everything nga nahitabo. I just want you to know nga sincere jud ko sa akong intentions, and I don't want to leave things unfixed knowing nga naa pa koy mahimo.",
+  "For now, I hope this little gift makes you smile, even just a little. I made this with you in mind, and I hope you can feel even a small part of the happiness I felt while making it. You deserve beautiful things, zi, even on ordinary days.",
+  "I love you kaayo, zi. Please take your time, and don't feel pressured by any of this. I just wanted to make you something nga makapahinumdom nimo how special you are to me."],
+ sign:"With love, always,\nPaul."
+};
+const EW=512,EH=344;
+function art(part){
+ const c=document.createElement('canvas');c.width=EW;c.height=EH;const g=c.getContext('2d');
+ let k=7;const R=()=>(k=(k*16807)%2147483647)/2147483647;
+ const path=pts=>{g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();};
+ const paperFill=(pts,col)=>{ // cream paper with grain and fibres
+  g.save();path(pts);g.fillStyle=col;g.fill();g.clip();
+  for(let i=0;i<2600;i++){g.fillStyle=R()<.5?'rgba(150,105,60,.13)':'rgba(255,255,255,.6)';g.fillRect(R()*EW,R()*EH,1+R()*3,1+R());}
+  g.restore();path(pts);g.strokeStyle='#c99f86';g.lineWidth=3;g.lineJoin='round';g.stroke();
+ };
+ const all=[[2,2],[EW-2,2],[EW-2,EH-2],[2,EH-2]], tip=[EW/2,EH*.6];
+ const flap=[[2,2],[EW-2,2],[tip[0]+22,tip[1]-12],[tip[0],tip[1]],[tip[0]-22,tip[1]-12]];
+ const code=()=>{ // tiny code characters stitched round the edge
+  g.font='bold 17px monospace';g.fillStyle='#b4708a';g.textAlign='center';g.textBaseline='middle';
+  const t='bibi ';let n=0;
+  for(let x=20;x<EW-12;x+=15){g.fillText(t[n++%t.length],x,17);g.fillText(t[n++%t.length],x,EH-17);}
+  for(let y=38;y<EH-30;y+=19){g.fillText(t[n++%t.length],17,y);g.fillText(t[n++%t.length],EW-17,y);}
+ };
+ const heart=(x,y,r)=>{g.beginPath();g.moveTo(x,y+r);g.bezierCurveTo(x-r*1.7,y,x-r*1.05,y-r*1.35,x,y-r*.45);g.bezierCurveTo(x+r*1.05,y-r*1.35,x+r*1.7,y,x,y+r);g.closePath();};
+ const seal=()=>{
+  const x=EW/2,y=tip[1]-14;
+  g.save();g.shadowColor='rgba(120,30,60,.4)';g.shadowBlur=9;g.shadowOffsetY=4;heart(x,y,50);g.fillStyle='#e4809f';g.fill();g.restore();
+  heart(x,y+1,35);g.strokeStyle='#c55c80';g.lineWidth=4;g.stroke();
+  g.beginPath();g.ellipse(x-23,y-17,10,6,-.6,0,7);g.fillStyle='rgba(255,230,238,.75)';g.fill();
+  g.font='bold 24px monospace';g.fillStyle='#fbdbe5';g.textAlign='center';g.textBaseline='middle';g.fillText('<3',x,y+2);
+ };
+ const pocket=()=>{
+  paperFill([[2,2],[EW/2,EH*.56],[EW-2,2],[EW-2,EH-2],[2,EH-2]],'#f8ead0');
+  paperFill([[2,EH-2],[EW/2,EH*.45],[EW-2,EH-2]],'#fbf0da');
+ };
+ if(part==='inside')paperFill(all,'#e6cfb0');
+ if(part==='pocket'){pocket();g.save();path([[0,0],[EW/2,EH*.56],[EW,0],[EW,EH],[0,EH]]);g.clip();code();g.restore();}
+ if(part==='flap'){g.save();g.shadowColor='rgba(120,70,40,.28)';g.shadowBlur=12;g.shadowOffsetY=5;path(flap);g.fillStyle='#fdf4e1';g.fill();g.restore();paperFill(flap,'#fdf4e1');
+  g.save();path(flap);g.clip();code();g.restore();}
+ if(part==='flapback')paperFill(flap.map(([x,y])=>[x,EH-y]),'#f1dcc0');
+ if(part==='seal')seal();
+ if(part==='sealL'||part==='sealR'){ // two halves along a jagged crack
+  const L=part==='sealL', edge=L?0:EW, m=EW/2;
+  path([[edge,0],[m+6,0],[m+8,152],[m-9,178],[m+7,197],[m-6,219],[m+2,EH],[edge,EH]]);g.clip();seal();
+ }
+ if(part==='closed'){pocket();code();g.drawImage(art('flap'),0,0);seal();}
+ return c;
+}
+
+// the little envelope in the bouquet
+const HOME=V(1.45,.52,2.74), HOMEQ=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.16,.2,-.17));
+const WID=1.4, HGT=WID*EH/EW;
+// where the envelope finally rests: upper right of the ribbon. It stands on the flared wrapper just above the right loop of the bow,
+// leaning back against the paper (top tipped out, face turned toward the viewer, a slight tilt), with a thin gap above the loop so it
+// never covers the bow, and well clear of the music pendant hanging below.
+const REST=V(.964,-1.92,1.144), RESTS=.82;
+const RESTQ=(()=>{const te=.7,phi=.65,psi=-.15,e=V(Math.sin(te),0,Math.cos(te)),t=V(Math.cos(te),0,-Math.sin(te)),u=V(e.x*Math.sin(phi),Math.cos(phi),e.z*Math.sin(phi)),c=Math.cos(psi),s=Math.sin(psi),
+ x=t.clone().multiplyScalar(c).addScaledVector(u,s),y=u.clone().multiplyScalar(c).addScaledVector(t,-s);
+ return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,new THREE.Vector3().crossVectors(x,y)));})();
+const tex=new THREE.CanvasTexture(art('closed'));tex.anisotropy=4;
+// the envelope melts away along a soft, organic front. Every point of it has its own moment, read from a smooth field
+// (blurred noise plus a diagonal wipe, filtered so there are no blocks); the shader fades it out along that front and the
+// particle emitter reads the very same field, so the dust is born exactly where the paper is disappearing
+const FX=96, FY=64, ND=1100, kf=new Float32Array(FX*FY), kData=new Uint8Array(FX*FY*4), DIS={value:0}, KU={value:null};
+{
+ const n=FX*FY, rnd=new Float32Array(n), t1=new Float32Array(n), t2=new Float32Array(n);
+ for(let i=0;i<n;i++)rnd[i]=Math.random();
+ const blur=(src,dst,R)=>{ // separable box blur
+  for(let y=0;y<FY;y++)for(let x=0;x<FX;x++){let a=0,c=0;for(let d=-R;d<=R;d++){const xx=x+d;if(xx>=0&&xx<FX){a+=src[y*FX+xx];c++;}}dst[y*FX+x]=a/c;}
+  for(let y=0;y<FY;y++)for(let x=0;x<FX;x++){let a=0,c=0;for(let d=-R;d<=R;d++){const yy=y+d;if(yy>=0&&yy<FY){a+=dst[yy*FX+x];c++;}}t1[y*FX+x]=a/c;}
+  return t1;
+ };
+ const lo=Float32Array.from(blur(rnd,t2,5)), mid=Float32Array.from(blur(rnd,t2,2));
+ const raw=[];
+ for(let j=0;j<FY;j++)for(let i=0;i<FX;i++){const c=j*FX+i;raw.push({c,k:.34*lo[c]*3+.12*mid[c]*2+.04*rnd[c]+.42*((i/FX)*.55+(j/FY)*.45)});}
+ raw.sort((a,b)=>a.k-b.k);
+ raw.forEach((r,m)=>{const q=Math.round(m/(n-1)*255);kf[r.c]=q/255;kData[r.c*4]=kData[r.c*4+1]=kData[r.c*4+2]=q;kData[r.c*4+3]=255;});
+ const kt=new THREE.DataTexture(kData,FX,FY,THREE.RGBAFormat);kt.minFilter=kt.magFilter=THREE.LinearFilter;kt.needsUpdate=true;KU.value=kt;
+}
+const kAt=(u,v)=>kf[Math.min(FY-1,v*FY|0)*FX+Math.min(FX-1,u*FX|0)];
+const lmat=new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.02,side:THREE.DoubleSide});
+lmat.onBeforeCompile=sh=>{
+ sh.uniforms.uDis=DIS;sh.uniforms.uK=KU;
+ sh.fragmentShader=sh.fragmentShader.replace('void main() {','uniform float uDis;uniform sampler2D uK;\nvoid main() {')
+  .replace('#include <map_fragment>',`#include <map_fragment>
+  float dk=texture2D(uK,vUv).r+.1-uDis; // the .1 keeps every point fully solid until the melt begins
+  float live=smoothstep(0.,.09,dk);
+  float rim=smoothstep(0.,.025,dk)*(1.-smoothstep(.03,.13,dk))*smoothstep(0.,.06,uDis);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.66,.84),rim*.75)+vec3(.2,.1,.14)*rim;
+  diffuseColor.a*=live;`);
+};
+const letterMesh=new THREE.Mesh(new THREE.PlaneGeometry(WID,HGT),lmat);
+const gc=document.createElement('canvas');gc.width=256;gc.height=192;
+{const g=gc.getContext('2d');g.shadowColor='#ff6f9f';g.shadowBlur=30;g.fillStyle='#ff9bbb';for(let i=0;i<3;i++)g.fillRect(52,49,152,94);g.shadowBlur=0;g.globalCompositeOperation='destination-out';g.fillRect(55,52,146,88);}
+const halo=new THREE.Mesh(new THREE.PlaneGeometry(WID*256/152,HGT*192/94),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(gc),transparent:true,depthWrite:false,opacity:0}));
+halo.position.z=-.01;letterMesh.add(halo);
+letterMesh.position.copy(HOME);letterMesh.quaternion.copy(HOMEQ);bouquet.add(letterMesh);
+
+// soft pink light around the envelope
+const softDot=()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),r=g.createRadialGradient(64,64,4,64,64,64);
+ r.addColorStop(0,'rgba(255,120,170,1)');r.addColorStop(.55,'rgba(255,150,190,.55)');r.addColorStop(1,'rgba(255,170,205,0)');g.fillStyle=r;g.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);};
+const dot=softDot();
+const glow=new THREE.Mesh(new THREE.PlaneGeometry(WID*2,HGT*2.3),new THREE.MeshBasicMaterial({map:dot,transparent:true,depthWrite:false,opacity:0}));
+glow.position.z=-.03;letterMesh.add(glow);
+// a soft contact shadow cast down and to the right (the light is up on the left), only visible once the envelope rests against the bouquet
+const shc=document.createElement('canvas');shc.width=shc.height=128;
+{const g=shc.getContext('2d'),r=g.createRadialGradient(64,64,10,64,64,64);r.addColorStop(0,'rgba(90,28,52,.95)');r.addColorStop(.6,'rgba(90,28,52,.45)');r.addColorStop(1,'rgba(90,28,52,0)');g.fillStyle=r;g.fillRect(0,0,128,128);}
+const shade=new THREE.Mesh(new THREE.PlaneGeometry(WID*1.3,HGT*1.55),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shc),transparent:true,depthWrite:false,opacity:0}));
+shade.position.set(.05,-.085,-.02);letterMesh.add(shade);
+// little motes of light that drift up as the letter comes out
+const motes=new THREE.Group();
+for(let i=0;i<16;i++)motes.add(new THREE.Sprite(new THREE.SpriteMaterial({map:dot,transparent:true,depthWrite:false,opacity:0})));
+bouquet.add(motes);
+// where the envelope sits at time t: tucked among the blooms, then out in front
+const HIDE=V(.45,.14,2.4);
+// it comes out in three tugs, swinging from the corner the butterfly holds
+const TUGS=3, CORNER=V(WID*.46,HGT*.42,0);
+const pullX=t=>clamp((t-T.out)/T.slide,0,1);
+const tugAt=t=>(1-Math.cos(pullX(t)*TUGS*6.2832))/2; // 0 resting, 1 mid-pull
+function envelopeAt(t){
+ const x=pullX(t), u=x-.9*Math.sin(x*TUGS*6.2832)/(TUGS*6.2832);
+ const p=HIDE.clone().lerp(HOME,u);p.y+=Math.sin(u*Math.PI)*.16;
+ return p;
+}
+// the envelope's whole pose at time t (local to the bouquet): position, turn and size, including the shy shiver and the float
+const _EZ=new THREE.Quaternion(), _gP=V(0,0,0), _gQ=new THREE.Quaternion();
+function envPose(t,P,Q){
+ const shown=sm(T.out,T.out+T.slide,t), done=sm(T.out+T.slide-.2,T.out+T.slide+.6,t), CE=T.out+T.slide;
+ const m=Math.max(0,t-CE)%4, wig=calm?0:(m<.9?Math.sin(m*21)*(1-m/.9)*.07*sm(CE,CE+.6,t):0);
+ const swing=calm?0:(1-done)*(.2+.2*tugAt(t));
+ const scale=.7+.3*shown;
+ P.copy(envelopeAt(t));
+ Q.copy(HOMEQ).multiply(_EZ.setFromAxisAngle(AXZ,wig+swing));
+ const held=CORNER.clone().applyQuaternion(HOMEQ), now=CORNER.clone().multiplyScalar(scale).applyQuaternion(Q);
+ P.add(held.sub(now).multiplyScalar(1-done)); // while it is pulled, the held corner stays exactly where the butterfly has it
+ return scale;
+}
+// where the butterfly's feet are: the real top corner of the envelope
+const gripAt=t=>{const s=envPose(t,_gP,_gQ);return _gP.clone().add(CORNER.clone().multiplyScalar(s).applyQuaternion(_gQ));};
+// ───────── the butterflies carry the letter toward the viewer, where it turns to fairy dust ─────────
+const smoother=x=>x*x*x*(x*(x*6-15)+10);
+let gone=false, fairy=null;            // gone: the envelope has dissolved. fairy: the clock of this whole sequence
+const FAIRY_END=CT.leave1+7.4;         // when the two butterflies stop circling and ease back onto the blooms
+// the two carriers are drawn out of their perches into free circling flight (see fly), then back again
+const fairyW=(f,t)=>{if(!fairy||f.i>1)return 0;const a=fairy.t0;return sm(a+CT.dis0,a+CT.dis0+1.4,t)*(1-sm(a+FAIRY_END,a+FAIRY_END+3.8,t));};
+const _cl=V(0,0,0);
+function carryUpdate(){
+ const c=carry, s=time-c.t0;
+ if(!c.tgt)c.tgt=[{},{}];
+ if(c.rel){ // the letter was opened again: let go gently
+  const w=1-sm(c.rel.t,c.rel.t+1.8,time);
+  c.tgt.forEach((t,i)=>{t.w=w;t.g=0;t.leg=0;t.grip=null;t.roll=0;t.hover=c.rel.pos[i];t.aim=null;t.flap=.5+.35*Math.sin(3*time+i*2);});
+  if(w<=0)carry=null;
+  return;
+ }
+ cam.updateMatrixWorld();
+ // lift off, then glide toward the viewer along one easy S-curve (worked out in camera space, so it follows the camera);
+ // it grows as it nears, by perspective and a little extra
+ const sc0=sm(CT.lift0,CT.lift1,s), ue=smoother(clamp((s-CT.go0)/(CT.go1-CT.go0),0,1));
+ const amt=sm(CT.lift0-.4,CT.lift1,s)*(1-sm(CT.dis0,CT.dis0+1.2,s)); // how hard they are working
+ const bob=PH.map(p=>-Math.cos(OM*time+p)*.035*amt); // each downstroke pushes its corner up
+ const dd=c.d0+(c.d1-c.d0)*ue, vh=Math.tan(cam.fov*Math.PI/360)*dd;
+ _cl.set(c.x0*(1-ue)+Math.sin(ue*TAU)*.07*vh*cam.aspect+Math.sin(time*.9)*.035*amt,
+  c.y0*(1-ue)+Math.sin(ue*Math.PI)*.1*vh+.3*sc0*(1-ue)+(bob[0]+bob[1])/2+Math.sin(time*1.7)*.05*(1-sm(2.6,3.4,s)),
+  -dd).applyMatrix4(cam.matrixWorld);
+ const dsm=sm(CT.dis0,CT.dis1,s);_cl.addScaledVector(UP,.07*vh*dsm); // it drifts up a little as it melts
+ letterMesh.position.copy(_cl);
+ letterMesh.quaternion.copy(cam.quaternion);
+ const sc=c.S0*(1+.3*ue+.05*dsm);
+ const roll=(bob[1]-bob[0])/(WID*.86*sc)+Math.sin(time*1.3)*.06*amt; // one side lifts a touch more than the other
+ letterMesh.rotateZ(roll);
+ letterMesh.rotateX(Math.sin(time*1.7+1)*.05*amt);
+ letterMesh.scale.setScalar(sc);
+ // the dissolve (the shader and the dust emitter both read DIS)
+ DIS.value=sm(CT.dis0,CT.dis1,s)*1.2;
+ const fade=1-sm(CT.dis0,CT.dis0+1.6,s);
+ halo.material.opacity=.3*sm(2.8,4.2,s)*fade;glow.material.opacity=.25*sm(2.8,4.2,s)*fade;shade.material.opacity=0;
+ if(!c.envDone&&s>=CT.dis1+.1){c.envDone=true;gone=true;letterMesh.visible=false;state='idle';touched=time;}
+ letterMesh.updateWorldMatrix(true,false);
+ const sc1=letterMesh.scale.x, centre=letterMesh.getWorldPosition(V(0,0,0));
+ const ce=cam.matrixWorld.elements, camR=V(ce[0],ce[1],ce[2]), camU=V(ce[4],ce[5],ce[6]), camB=V(ce[8],ce[9],ce[10]);
+ const envN=V(0,0,1).applyQuaternion(letterMesh.getWorldQuaternion(new THREE.Quaternion()));
+ const wApp=sm(0,CT.approach,s), wLeave=1-sm(CT.leave0,CT.leave1,s), g=1-sm(CT.rel0,CT.rel1,s), rl=sm(CT.rel0,CT.rel1,s);
+ c.tgt.forEach((t,i)=>{
+  const side=i?-1:1, a=time*.9+i*Math.PI;
+  // feet on the side edges, one butterfly each side (upper half)
+  t.grip=letterMesh.localToWorld(V(side*WID*.47,HGT*.2,.05));
+  // after letting go: hovering in front of the viewer, each on its own side, to gather the dust
+  t.hover=centre.clone().addScaledVector(camR,side*(WID*.5*sc1+.45+.2*Math.sin(a*1.3))).addScaledVector(camU,.25+.2*Math.sin(a)).addScaledVector(camB,.5+.25*Math.cos(a*.8));
+  t.aim=envN;
+  t.w=wApp*wLeave;t.g=g;t.leg=g*sm(.55,1,wApp);t.roll=roll;
+  const work=sm(CT.lift0-.4,CT.lift1,s);
+  t.flap=(.5+(.3+.14*work)*Math.sin(OM*time+PH[i]))*(1-rl)+(.5+.35*Math.sin(3*time+i*2))*rl;
+ });
+ if(s>CT.leave1&&c.envDone){bouquet.add(letterMesh);carry=null;}
+}
+
+// ───────── fairy dust ─────────
+// Every tile of the envelope becomes one glowing particle. It floats a moment, is gathered by the butterfly on its side,
+// rides with it, and is scattered a little at a time as the butterfly circles the bouquet. Loose dust drifts in over the flowers,
+// slows, shrinks and fades away.
+const DUST=(()=>{
+ const pos=new Float32Array(ND*3), aA=new Float32Array(ND), aS=new Float32Array(ND), aSeed=new Float32Array(ND);
+ const vel=new Float32Array(ND*3), off=new Float32Array(ND*3), st=new Uint8Array(ND), pu=new Float32Array(ND), pv=new Float32Array(ND), ow=new Uint8Array(ND);
+ const tb=new Float32Array(ND), tg=new Float32Array(ND), tr=new Float32Array(ND), life=new Float32Array(ND), base=new Float32Array(ND);
+ const A3=new THREE.BufferAttribute(pos,3), A1=new THREE.BufferAttribute(aA,1), A2=new THREE.BufferAttribute(aS,1);
+ for(const a of [A3,A1,A2])a.setUsage(THREE.DynamicDrawUsage);
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute('position',A3);geo.setAttribute('aA',A1);geo.setAttribute('aS',A2);geo.setAttribute('aSeed',new THREE.BufferAttribute(aSeed,1));
+ const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uTime,uScale:{value:900}},
+ vertexShader:`
+attribute float aA,aS,aSeed;uniform float uTime,uScale;varying float vA,vSeed;
+void main(){
+ vec4 mv=modelViewMatrix*vec4(position,1.);
+ vSeed=aSeed;
+ vA=aA*(.78+.22*sin(uTime*7.+aSeed*40.));
+ gl_PointSize=aA<.002?0.:clamp(aS*uScale/max(.5,-mv.z),3.,72.);
+ gl_Position=projectionMatrix*mv;
+}`,
+ fragmentShader:`
+varying float vA,vSeed;
+void main(){
+ vec2 p=gl_PointCoord-.5;float d=length(p)*2.;
+ if(d>1.)discard;
+ float halo=pow(1.-d,2.2), core=1.-smoothstep(.12,.36,d);
+ float spark=(max(0.,1.-abs(p.x)*14.)*max(0.,1.-abs(p.y)*2.2)+max(0.,1.-abs(p.y)*14.)*max(0.,1.-abs(p.x)*2.2))*step(.55,fract(vSeed*13.));
+ vec3 col=mix(vec3(1.,.48,.74),vec3(1.,.97,.98),max(core,spark*.8));
+ float a=clamp(halo*.7+core+spark*.6,0.,1.)*vA;
+ gl_FragColor=vec4(col,a);
+}`});
+ const pts=new THREE.Points(geo,mat);pts.frustumCulled=false;pts.renderOrder=4;scene.add(pts);
+ const fl=[0,1].map(()=>({p:V(0,0,0),v:V(0,0,0),has:false}));
+ const _a=V(0,0,0), cv=x=>Math.max(-4,Math.min(4,x));
+ let active=false;
+ function reset(){
+  for(let p=0;p<ND;p++){
+   st[p]=0;aA[p]=0;aSeed[p]=Math.random();base[p]=.09+Math.random()*.12;aS[p]=base[p];
+   pu[p]=Math.random();pv[p]=Math.random();
+   ow[p]=(pu[p]<.5?1:0)^(Math.random()<.12?1:0); // each butterfly gathers mostly from its own side of the envelope
+   pos[p*3]=0;pos[p*3+1]=-60;pos[p*3+2]=0;
+  }
+  fl.forEach(f=>f.has=false);active=false;A3.needsUpdate=A1.needsUpdate=A2.needsUpdate=true;
+ }
+ function update(dt,t){
+  if(!fairy||dt<=0)return;
+  const dp=DIS.value;
+  if(!active&&dp<=0)return;
+  cam.updateMatrixWorld();const ce=cam.matrixWorld.elements;
+  for(let i=0;i<2;i++){ // how the two butterflies are moving
+   const q=flies[i].g.position, f=fl[i];
+   if(f.has){const k=1-Math.exp(-dt*8);f.v.x+=((q.x-f.p.x)/dt-f.v.x)*k;f.v.y+=((q.y-f.p.y)/dt-f.v.y)*k;f.v.z+=((q.z-f.p.z)/dt-f.v.z)*k;}
+   else{f.has=true;f.v.set(0,0,0);}
+   f.p.copy(q);
+  }
+  for(let p=0;p<ND;p++){
+   const k=st[p], i3=p*3, i4=i3+1, i5=i3+2, sd=aSeed[p];
+   if(k===0){ // born the instant its tile dissolves
+    if(dp<=kAt(pu[p],pv[p])+.06)continue;
+    _a.set((pu[p]-.5)*WID,(pv[p]-.5)*HGT,.02).applyMatrix4(letterMesh.matrixWorld);
+    pos[i3]=_a.x;pos[i4]=_a.y;pos[i5]=_a.z;
+    vel[i3]=(Math.random()-.5)*.5+ce[8]*.12;vel[i4]=.1+Math.random()*.35;vel[i5]=(Math.random()-.5)*.5+ce[10]*.12;
+    st[p]=1;tb[p]=t;tg[p]=t+.5+Math.random()*1.3;
+    tr[p]=fairy.t0+CT.leave0+.5+Math.pow(Math.random(),1.15)*(CT.leave1-CT.leave0+5.7);
+    life[p]=2.6+Math.random()*2.6;aA[p]=0;aS[p]=base[p];active=true;
+    continue;
+   }
+   if(k===5)continue;
+   let x=pos[i3], y=pos[i4], z=pos[i5], a=1, sz=base[p]*(.35+.65*sm(0,.6,t-tb[p])); // a spark grows as it is born
+   if(k===1){ // floating where it was born, a soft glow
+    const dmp=Math.exp(-dt*1.6);
+    vel[i3]=vel[i3]*dmp+Math.sin(t*2.6+sd*50)*.22*dt;vel[i4]=vel[i4]*dmp+Math.sin(t*2.1+sd*31)*.15*dt;vel[i5]=vel[i5]*dmp+Math.cos(t*2.3+sd*43)*.22*dt;
+    x+=vel[i3]*dt;y+=vel[i4]*dt;z+=vel[i5]*dt;
+    a=sm(0,.35,t-tb[p]);
+    if(t>tg[p])st[p]=2;
+   }else if(k===2){ // drawn to its butterfly in a little spiral
+    const F=fl[ow[p]].p, dx=F.x-x, dy=F.y-y, dz=F.z-z, d=Math.sqrt(dx*dx+dy*dy+dz*dz)+1e-4, age=t-tg[p];
+    const sp=Math.min(7+age*3,1.6+d*2.6), sw=(sd<.5?1:-1)*sp*.55*Math.min(1,d/1.5), hz=Math.sqrt(dx*dx+dz*dz)+1e-4, kk=1-Math.exp(-dt*6);
+    vel[i3]+=(dx/d*sp+dz/hz*sw-vel[i3])*kk;vel[i4]+=(dy/d*sp-vel[i4])*kk;vel[i5]+=(dz/d*sp-dx/hz*sw-vel[i5])*kk;
+    x+=vel[i3]*dt;y+=vel[i4]*dt;z+=vel[i5]*dt;
+    if(d<.22+age*.25){ // caught: from here it rides with the butterfly, exactly where it is now
+     st[p]=3;const ang=t*(1.3+sd*1.4)+sd*40, ca=Math.cos(ang), sa=Math.sin(ang), rx=x-F.x, rz=z-F.z;
+     off[i3]=rx*ca-rz*sa;off[i4]=y-F.y;off[i5]=rx*sa+rz*ca;
+    }
+   }else if(k===3){ // carried in a small sparkling cloud
+    const F=fl[ow[p]].p, ang=t*(1.3+sd*1.4)+sd*40, ca=Math.cos(ang), sa=Math.sin(ang);
+    let ox=off[i3], oy=off[i4], oz=off[i5];
+    if(ox*ox+oy*oy+oz*oz>.0225){const c2=Math.exp(-dt*.6);ox*=c2;oy*=c2;oz*=c2;off[i3]=ox;off[i4]=oy;off[i5]=oz;}
+    x=F.x+ox*ca+oz*sa;y=F.y+oy+.05*Math.sin(t*3+sd*30);z=F.z-ox*sa+oz*ca;
+    if(t>tr[p]){ // let go: it leaves with a little of the butterfly's motion and drifts toward the flowers
+     st[p]=4;tr[p]=t;const Fv=fl[ow[p]].v, hh=Math.sqrt(x*x+z*z)+1e-3;
+     vel[i3]=cv(Fv.x)*.3+(Math.random()-.5)*.7-x/hh*.3;vel[i4]=cv(Fv.y)*.3+.1+Math.random()*.2;vel[i5]=cv(Fv.z)*.3+(Math.random()-.5)*.7-z/hh*.3;
+    }
+   }else{ // loose dust: drifts in over the bouquet, slows, shrinks, fades
+    const aa=t-tr[p], L=life[p], dmp=Math.exp(-dt*.8), hh=Math.sqrt(x*x+z*z);
+    vel[i3]=vel[i3]*dmp+Math.sin(t*2.3+sd*30+y*1.7)*.35*dt-(hh>.2?x/hh*.12*dt:0);
+    vel[i4]=vel[i4]*dmp-.18*dt+Math.sin(t*1.7+sd*20)*.1*dt;
+    vel[i5]=vel[i5]*dmp+Math.cos(t*1.9+sd*17+x*1.3)*.35*dt-(hh>.2?z/hh*.12*dt:0);
+    x+=vel[i3]*dt;y+=vel[i4]*dt;z+=vel[i5]*dt;
+    a=1-sm(.5,1,aa/L);sz=base[p]*(1-.5*sm(0,1,aa/L));
+    if(aa>L){st[p]=5;a=0;}
+   }
+   pos[i3]=x;pos[i4]=y;pos[i5]=z;aA[p]=a;aS[p]=sz;
+  }
+  A3.needsUpdate=A1.needsUpdate=A2.needsUpdate=true;
+ }
+ reset();
+ return{reset,update,scale:v=>{mat.uniforms.uScale.value=v;}};
+})();
+letterMesh.visible=false;
+
+const $=id=>document.getElementById(id), openBtn=$('openletter'), stage=$('stage'), veil=$('veil'), env=$('env'), sheet=$('sheet'), words=$('words'), body=$('body');
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const layer=(cls,part)=>{const c=art(part);c.className=cls;env.appendChild(c);return c;};
+layer('full','inside');
+const card=document.createElement('div');card.className='card';card.textContent='♡';env.appendChild(card);
+layer('full pocket','pocket');
+const flapEl=document.createElement('div');flapEl.className='flap';flapEl.append(art('flap'),art('flapback'));env.appendChild(flapEl);
+const sealL=layer('full seal','sealL'), sealR=layer('full seal','sealR');
+
+let state='idle', flight=null; // idle, opening, reading, closing, carrying
+let placed=false, carry=null; // placed: the envelope rests at the front of the bouquet
+const ready=()=>state==='idle'&&!gone&&time>T.out+T.slide*.85;
+const tween=(ms,step)=>new Promise(done=>{flight={t0:performance.now(),ms:calm?1:ms,step,done};});
+const anim=(el,frames,ms,o={})=>{const a=el.animate(frames,{duration:calm?1:ms,easing:'cubic-bezier(.45,.05,.25,1)',fill:'forwards',...o});return a.finished;};
+const ease=t=>t*t*(3-2*t);
+
+function screenRect(){ // where the envelope is on screen
+ scene.updateMatrixWorld();cam.updateMatrixWorld();
+ const r=el.getBoundingClientRect(), xs=[], ys=[];
+ for(const x of [-WID/2,WID/2])for(const y of [-HGT/2,HGT/2]){
+  const p=V(x,y,0).applyMatrix4(letterMesh.matrixWorld).project(cam);
+  xs.push(r.left+(p.x+1)/2*r.width);ys.push(r.top+(1-p.y)/2*r.height);
+ }
+ const l=Math.min(...xs),t=Math.min(...ys);return{l,t,w:Math.max(...xs)-l,h:Math.max(...ys)-t};
+}
+function hits(e){
+ if(!ready())return false;
+ // only when its front faces the viewer
+ const n=V(0,0,1).applyQuaternion(letterMesh.getWorldQuaternion(new THREE.Quaternion()));
+ if(n.dot(cam.position.clone().sub(letterMesh.getWorldPosition(V(0,0,0))).normalize())<.25)return false;
+ const r=screenRect(), px=Math.max(8,(56-r.w)/2), py=Math.max(8,(56-r.h)/2);
+ return e.clientX>r.l-px&&e.clientX<r.l+r.w+px&&e.clientY>r.t-py&&e.clientY<r.t+r.h+py;
+}
+const place=(r,W)=>`translate(${r.l}px,${r.t}px) scale(${r.w/W})`;
+function centre(){
+ const vw=stage.clientWidth,vh=stage.clientHeight,W=Math.min(vw*.82,360,vh*.6),H=W*EH/EW;
+ env.style.width=W+'px';env.style.height=H+'px';
+ return{W,H,l:(vw-W)/2,t:(vh-H)/2+H*.22,w:W};
+}
+
+let typing=0, typed=false;
+const READ_PAUSE=9000; // after the last word appears, give the reader a calm moment, then fold the letter away
+const paras=[LETTER.greeting,...LETTER.lines,LETTER.sign];
+paras.forEach((t,i)=>{
+ const p=document.createElement('p');if(i===paras.length-1)p.className='sign';
+ p.append(document.createElement('span'),document.createElement('span'));p.lastChild.className='rest';p.lastChild.textContent=t;words.appendChild(p);
+ const q=document.createElement('p');q.textContent=t;$('full').appendChild(q);
+});
+// no scrolling: shrink the type just enough that the whole letter fits on the page
+function fitLetter(){
+ body.style.fontSize='';let fs=parseFloat(getComputedStyle(body).fontSize);
+ while(body.scrollHeight>body.clientHeight+1&&fs>9){fs-=.5;body.style.fontSize=fs+'px';}
+}
+addEventListener('resize',fitLetter);
+const show=(i,n)=>{const p=words.children[i];p.firstChild.textContent=paras[i].slice(0,n);p.lastChild.textContent=paras[i].slice(n);};
+function type(){
+ let i=0,n=0;typed=false;clearTimeout(typing);paras.forEach((_,j)=>show(j,0));
+ const next=()=>{
+  n++;show(i,n);const ch=paras[i][n-1], p=words.children[i];
+  let wait=',;:'.includes(ch)?230:'.!?'.includes(ch)?420:32+Math.random()*38;
+  if(n>=paras[i].length){i++;n=0;wait=480;if(i>=paras.length){settle();return;}}
+  typing=setTimeout(next,wait);
+ };
+ if(calm)finish();else typing=setTimeout(next,450);
+}
+function settle(){typed=true;clearTimeout(typing);typing=setTimeout(()=>{if(state==='reading')close();},READ_PAUSE);}
+function finish(){clearTimeout(typing);paras.forEach((t,i)=>show(i,t.length));settle();}
+// first tap completes the writing; once it is all there, a tap folds the letter away
+body.onclick=()=>{if(state!=='reading')return;if(typed)close();else finish();};
+
+// rest position of the flying envelope, straight out in front of the bouquet
+function outPose(){
+ const tan=Math.tan(cam.fov*Math.PI/360), d=cam.position.distanceTo(V(0,.4,0))*.55;
+ const w=Math.min(2.2,2*d*tan*cam.aspect*.55);
+ return{p:V(0,.06*d*tan,-d).applyMatrix4(cam.matrixWorld),s:w/WID};
+}
+async function open(){
+ if(!ready())return;
+ state='opening';placed=false;openBtn.hidden=true;halo.material.opacity=glow.material.opacity=shade.material.opacity=0;motes.visible=false;stage.classList.add('on');
+ // if a butterfly is still perched on the envelope, let it go gently
+ if(carry&&!carry.rel)carry.rel={t:time,pos:[flies[0].g.position.clone(),flies[1].g.position.clone()]};
+ for(const a of stage.getAnimations({subtree:true}))a.cancel();
+ card.style.visibility=sheet.style.visibility=env.style.visibility='';
+ // 1. slide up out of the flowers, then drift toward the reader
+ scene.updateMatrixWorld();scene.attach(letterMesh);
+ const p0=letterMesh.position.clone(), q0=letterMesh.quaternion.clone(), s0=letterMesh.scale.x, up=p0.clone().add(V(0,1,.45)), end=outPose();
+ anim(veil,[{opacity:0},{opacity:1}],800,{delay:calm?0:1600});
+ await tween(1600,t=>{
+  const a=ease(Math.min(1,t/.45)), b=ease(Math.max(0,(t-.4)/.6));
+  letterMesh.position.lerpVectors(p0,up,a).lerp(end.p,b);
+  letterMesh.quaternion.copy(q0).slerp(cam.quaternion,ease(t));
+  letterMesh.scale.setScalar(s0+(end.s-s0)*b);
+ });
+ // 2. hand over to the close-up envelope
+ const from=screenRect(), c=centre();
+ env.style.visibility='visible';env.style.transform=place(from,c.W);letterMesh.visible=false;
+ await anim(env,[{transform:place(from,c.W)},{transform:place(c,c.W)}],800);
+ // 3. the seal breaks
+ await anim(env,[0,-2,2,-1,0].map(r=>({transform:place(c,c.W)+` rotate(${r*.6}deg)`})),360,{delay:calm?0:150,easing:'linear'});
+ anim(sealL,[{transform:'none',opacity:1},{transform:'translate(-7%,6%) rotate(-16deg)',opacity:1,offset:.45},{transform:'translate(-11%,32%) rotate(-32deg)',opacity:0}],950);
+ await anim(sealR,[{transform:'none',opacity:1},{transform:'translate(7%,4%) rotate(14deg)',opacity:1,offset:.45},{transform:'translate(12%,28%) rotate(28deg)',opacity:0}],950);
+ // 4. the flap lifts
+ await anim(flapEl,[{transform:'rotateX(0deg)'},{transform:'rotateX(178deg)'}],750);
+ flapEl.style.zIndex=1;
+ // 5. the letter rises out, then unfolds into the reading view
+ await anim(card,[{transform:'none'},{transform:'translateY(-72%)'}],900);
+ paras.forEach((_,j)=>show(j,0));fitLetter();
+ const a=card.getBoundingClientRect(), b=sheet.getBoundingClientRect();
+ const start=`translate(${a.left+a.width/2-b.left-b.width/2}px,${a.top+a.height/2-b.top-b.height/2}px) scale(${a.width/b.width},${a.height/b.height})`;
+ sheet.style.visibility='visible';card.style.visibility='hidden';
+ anim(env,[{transform:place(c,c.W),opacity:1},{transform:place({...c,t:c.t+c.H},c.W),opacity:0}],750);
+ await anim(sheet,[{transform:start,opacity:.6},{transform:'none',opacity:1}],750);
+ state='reading';sheet.focus({preventScroll:true});type();
+}
+async function close(){
+ if(state!=='reading')return;
+ state='closing';clearTimeout(typing);
+ const c=centre(), low={...c,t:c.t+c.H*.6};
+ const b=sheet.getBoundingClientRect();
+ // fold the letter away into the envelope
+ card.style.visibility='';flapEl.style.zIndex=1;
+ const tx=stage.clientWidth/2-(b.left+b.width/2), ty=c.t-c.H*.2-(b.top+b.height/2);
+ // the letter creases neatly in half, then slips down into its envelope
+ await anim(sheet,[{transform:'none'},{transform:'translate(0px,0px) scale(.9,.5)'}],650);
+ anim(env,[{transform:place(low,c.W),opacity:0},{transform:place(c,c.W),opacity:1}],550);
+ await anim(sheet,[{transform:'translate(0px,0px) scale(.9,.5)',opacity:1},{transform:`translate(${tx}px,${ty}px) scale(${c.W*.86/b.width},${c.H*.84/b.height})`,opacity:0}],600);
+ sheet.style.visibility='hidden';
+ await anim(card,[{transform:'translateY(-72%)'},{transform:'none'}],550);
+ flapEl.style.zIndex=4;
+ await anim(flapEl,[{transform:'rotateX(178deg)'},{transform:'rotateX(0deg)'}],600);
+ for(const s of [sealL,sealR])anim(s,[{transform:'scale(1.25)',opacity:0},{transform:'none',opacity:1}],350);
+ await new Promise(r=>setTimeout(r,calm?1:450));
+ // the sealed envelope is released into the scene, floating in front of the bouquet
+ const end=outPose();
+ letterMesh.position.copy(end.p);letterMesh.quaternion.copy(cam.quaternion);letterMesh.scale.setScalar(end.s);
+ const to=screenRect();
+ await anim(env,[{transform:place(c,c.W)},{transform:place(to,c.W)}],700);
+ letterMesh.visible=true;env.style.visibility='hidden';
+ halo.material.opacity=glow.material.opacity=shade.material.opacity=0;
+ anim(veil,[{opacity:1},{opacity:0}],1100).then(()=>stage.classList.remove('on'),()=>{});
+ // from here the pink butterfly takes over (see carryUpdate)
+ cam.updateMatrixWorld();
+ const L0=cam.worldToLocal(end.p.clone());
+ carry={t0:time,S0:end.s,envDone:false,rel:null,d0:-L0.z,x0:L0.x,y0:L0.y};
+ { // how close to the viewer it ends up: about three times as wide on screen as at the start, never more than about two thirds of the width
+  const tn=Math.tan(cam.fov*Math.PI/360), f0=end.s*WID/(2*carry.d0*tn*cam.aspect), fe=Math.min(.66,f0*2.7);
+  carry.d1=Math.min(carry.d0*.85,Math.max(2.8,end.s*1.3*WID/(2*tn*cam.aspect*fe)));
+ }
+ fairy={t0:time};gone=false;DIS.value=0;DUST.reset();
+ placed=false;state='carrying';touched=time;
+}
+openBtn.onclick=open;
+$('sheetwrap').onclick=e=>{if(e.target===e.currentTarget)close();};
+veil.onclick=close;
+addEventListener('keydown',e=>{
+ if(e.key==='Escape')close();
+ if(state==='reading'&&(e.key==='Tab'||((e.key==='Enter'||e.key===' ')&&document.activeElement===sheet))){
+  e.preventDefault();
+  if(e.key!=='Tab'){if(typed)close();else finish();}else sheet.focus({preventScroll:true});
+ }
+});
+function letterFrame(){
+ if(flight){const f=flight, t=Math.min(1,(performance.now()-f.t0)/f.ms);f.step(t);if(t>=1){flight=null;f.done();}}
+ const on=ready();openBtn.hidden=!on;
+ if(carry)carryUpdate();
+ if(gone){letterMesh.visible=false;motes.visible=false;halo.material.opacity=glow.material.opacity=shade.material.opacity=0;return;}
+ if(state==='carrying')return;
+ if(state!=='idle')return;
+ if(placed){ // resting at the front of the bouquet, softly glowing so it can be tapped again
+  letterMesh.visible=true;letterMesh.position.copy(REST);letterMesh.quaternion.copy(RESTQ);letterMesh.scale.setScalar(RESTS);
+  const pulse=calm?0:Math.sin(time*2.4);
+  halo.material.opacity=.2+.08*pulse;glow.material.opacity=.14+.05*pulse;shade.material.opacity=.3;motes.visible=false;
+  return;
+ }
+ // hidden until a butterfly finds it, then it slides out, glows and floats
+ const shown=sm(T.out,T.out+T.slide,time);shade.material.opacity=0;
+ letterMesh.visible=time>T.out;
+ const sc=envPose(time,letterMesh.position,letterMesh.quaternion);
+ letterMesh.scale.setScalar(sc);
+ const beat=Math.sin(time*2.4);
+ halo.material.opacity=shown*(.55+.3*beat);
+ glow.material.opacity=sm(T.out,T.out+1,time)*(.5+.14*beat);
+ const age=time-T.out-.3;
+ motes.visible=!calm&&age>0;
+ motes.children.forEach((d,i)=>{
+  const life=(age*.38+i*.618)%1, a=i*2.39996;
+  d.position.set(letterMesh.position.x+Math.cos(a)*(.45+life*.35),letterMesh.position.y-.35+life*1.15+Math.sin(a)*.2,letterMesh.position.z+.15+Math.sin(a*2)*.15);
+  d.scale.setScalar(.05+.07*(i%3)/2);
+  // a burst as it appears, then only a few
+  d.material.opacity=Math.sin(life*Math.PI)*.85*(i<6?1:1-sm(2.5,5,age))*sm(0,.6,age);
+ });
+}
+let dtNow=.016;
+// butterflies keep their distance from each other in real 3D. This only works out a gentle sideways offset (eased in and out,
+// measured from where each one would otherwise be), which fly() applies on the next frame, so nothing is ever shoved
+const _d=V(0,0,0), _ra=V(0,0,0), _rb=V(0,0,0);
+function apart(){
+ for(const f of flies)f.sepT.set(0,0,0);
+ for(let a=0;a<flies.length;a++)for(let b=a+1;b<flies.length;b++){
+  const A=flies[a],B=flies[b];if(!A.g.visible||!B.g.visible)continue;
+  const holding=carry&&carry.tgt&&carry.tgt[a]&&carry.tgt[b]&&carry.tgt[a].g>.5&&carry.tgt[a].w>.9; // the pair carrying the letter is already apart
+  if(holding)continue;
+  _ra.copy(A.g.position).sub(A.sep);_rb.copy(B.g.position).sub(B.sep);
+  _d.copy(_rb).sub(_ra);const d=_d.length(), want=1.4;
+  if(d>=want)continue;
+  if(d<1e-3)_d.set(1,0,0);else _d.divideScalar(d);
+  const push=(want-d)*.5;
+  A.sepT.addScaledVector(_d,-push);B.sepT.addScaledVector(_d,push);
+ }
+ for(const f of flies)f.sep.lerp(f.sepT,1-Math.exp(-dtNow*3));
+}
+let zoom=1,yaw=0,pitch=.12,pinch=0,touched=-9,spin=0;const ptr=new Map(), el=renderer.domElement;
+let tap=null,lastTap=-9;
+el.onpointerdown=e=>{tap=ptr.size?null:{x:e.clientX,y:e.clientY};ptr.set(e.pointerId,e);el.setPointerCapture(e.pointerId);};
+el.onpointercancel=e=>{ptr.delete(e.pointerId);pinch=0;tap=null;};
+el.onpointerup=e=>{ptr.delete(e.pointerId);pinch=0;if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10){if(hits(e)){lastTap=performance.now();open();}else if(pendHit(e)){lastTap=performance.now();if(window.__music)window.__music.toggle();pendPoke();}}tap=null;};
+el.onpointermove=e=>{
+ const o=ptr.get(e.pointerId);if(!o){el.style.cursor=hits(e)||pendHit(e)?'pointer':'';return;}if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10)return;ptr.set(e.pointerId,e);touched=time;
+ if(ptr.size===2){const[a,b]=[...ptr.values()], d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(pinch)zoom=clamp(zoom*d/pinch,1,4);pinch=d;}
+ else{yaw+=(e.clientX-o.clientX)*.008;pitch=clamp(pitch+(e.clientY-o.clientY)*.004,-.3,.9);}
+};
+el.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),1,4);},{passive:false});
+let time=0,last=performance.now(),tapped=false;
+el.ondblclick=e=>{if(state!=='idle'||performance.now()-lastTap<800||hits(e)||pendHit(e))return;time=0;spin=0;yaw=0;touched=-9;placed=false;tapped=false;carry=null;bouquet.add(letterMesh);gone=false;fairy=null;DIS.value=0;DUST.reset();};
+function resize(){const w=document.body.clientWidth,h=document.body.clientHeight;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();DUST.scale(renderer.domElement.height/(2*Math.tan(cam.fov*Math.PI/360)));}
+addEventListener('resize',resize);resize();
+renderer.setAnimationLoop(now=>{
+ const dt=clamp((now-last)/1000,0,.05);time+=dt;last=now;uTime.value=time;dtNow=dt;
+ if(state==='idle'&&time>T.free&&!ptr.size&&time-touched>3)spin+=dt;
+ if(time>MU.go-.5&&time<T.free&&!ptr.size&&time-touched>1.5){const home=Math.round(yaw/6.2832)*6.2832;yaw+=(home-yaw)*Math.min(1,dt*2);pitch+=(.12-pitch)*Math.min(1,dt*2);}
+ bouquet.rotation.y=yaw+Math.sin(spin*.35)*.75;
+ bouquet.updateMatrixWorld();invB.copy(bouquet.matrixWorld).invert();
+ const tan=Math.tan(cam.fov*Math.PI/360), dist=(Math.max(5.3/tan,4.2/tan/cam.aspect)+2)/zoom;
+ cam.position.set(0,.4+Math.sin(pitch)*dist,Math.cos(pitch)*dist);cam.lookAt(0,.4,0);
+ letterFrame();
+ letterOn=letterMesh.visible&&(state==='idle'||state==='carrying');
+ if(letterOn){letterMesh.updateWorldMatrix(true,false);invL.copy(letterMesh.matrixWorld).invert();letterS=letterMesh.scale.x;letterN.set(0,0,1).applyQuaternion(letterMesh.getWorldQuaternion(_lq));}
+ {const pl=!!(window.__music&&window.__music.playing);
+  pendUpdate(dt,time);
+  for(const q of PEND){q.note.visible=!pl;q.pause.visible=pl;q.hg.visible=pl;if(pl)q.hg.scale.setScalar(1+.05*Math.sin(time*2.6));}}
+ flies.forEach(f=>fly(f,time));
+ if(!tapped&&time>=MU.press&&flies[MUSIC].g.position.distanceTo(PST.B)<1){tapped=true;pendPoke();if(window.__music)window.__music.start();}
+ apart();
+ DUST.update(dt,time);
+ renderer.render(scene,cam);
+});
+})();
+</script>
+<script>
+// ───────── music ─────────
+// The pendant hanging from the ribbon is part of the bouquet scene (see "the music pendant" above); tapping it calls window.__music.toggle().
+// A visually hidden button does the same for keyboard and screen-reader users.
+(()=>{
+ const SONG='music.mp3'; // your audio file, saved next to this page (or a full URL)
+ const FADE_IN=2200, FADE_OUT=900; // ms
+ const au=document.getElementById('mp-audio'),btn=document.getElementById('musicbtn');
+ const hint=document.getElementById('musichint'),showHint=m=>{hint.textContent=m;hint.classList.add('on');};
+ let loaded=false,want=false,raf=0,live=false,chosen=false;
+ const fade=(to,ms,done)=>{cancelAnimationFrame(raf);const from=au.volume,t0=performance.now();
+  const step=now=>{const k=Math.min(1,(now-t0)/ms),e=k*k*(3-2*k);au.volume=Math.max(0,Math.min(1,from+(to-from)*e));if(k<1)raf=requestAnimationFrame(step);else if(done)done();};
+  raf=requestAnimationFrame(step);};
+ const ui=()=>{btn.setAttribute('aria-pressed',want);btn.textContent=want?'Pause the music':'Play the music';};
+ const play=()=>{want=true;au.muted=false;ui();
+  if(!loaded){loaded=true;au.src=SONG;au.volume=0;}
+  if(au.paused){au.volume=0;const r=au.play();
+   if(r&&r.then)r.then(()=>{if(want)fade(1,FADE_IN);},e=>{want=false;ui();cancelAnimationFrame(raf);});
+   else fade(1,FADE_IN);
+  }else fade(1,FADE_IN);};
+ const pause=()=>{want=false;ui();fade(0,FADE_OUT,()=>{if(!want)au.pause();});};
+ const toggle=()=>{chosen=true;want?pause():play();};
+ const start=()=>{if(!want&&!chosen)play();}; // the butterfly's contact with the pendant starts the music
+ au.addEventListener('playing',()=>{live=true;hint.classList.remove('on');});
+ for(const ev of ['pause','ended','error','emptied'])au.addEventListener(ev,()=>{live=false;});
+ au.addEventListener('error',()=>{want=false;ui();btn.textContent='Play the music (audio file not found)';if(loaded&&au.src)showHint('music.mp3 was not found — keep it next to index.html');});
+ btn.onclick=toggle;
+ window.__music={toggle,start,get playing(){return want&&live;}};
+})();
+</script>
+</body>
+</html>
