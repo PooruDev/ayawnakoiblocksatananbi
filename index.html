@@ -68,7 +68,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
 document.body.appendChild(renderer.domElement);
 const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(34,1,.1,100);
 const CH='lily()bom[]rse{}a<>f-pn01=;zu,';
-const MSG='imissyoubibi'; // the words every tile spells (only the pendant's plain '-' tiles keep their shape)
+const MSG='bibi'; // the words every tile spells (only the pendant's plain '-' tiles keep their shape)
 const cv=document.createElement('canvas');cv.width=cv.height=384;
 const cx=cv.getContext('2d');cx.font='bold 56px monospace';cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='#fff';
 [...CH].forEach((g,i)=>cx.fillText(g,(i%6)*64+32,(i/6|0)*64+34));
@@ -850,7 +850,7 @@ function art(part){
  const flap=[[2,2],[EW-2,2],[tip[0]+22,tip[1]-12],[tip[0],tip[1]],[tip[0]-22,tip[1]-12]];
  const code=()=>{ // tiny code characters stitched round the edge
   g.font='bold 17px monospace';g.fillStyle='#b4708a';g.textAlign='center';g.textBaseline='middle';
-  const t='i miss you bibi  ';let n=0;
+  const t='bibi ';let n=0;
   for(let x=20;x<EW-12;x+=15){g.fillText(t[n++%t.length],x,17);g.fillText(t[n++%t.length],x,EH-17);}
   for(let y=38;y<EH-30;y+=19){g.fillText(t[n++%t.length],17,y);g.fillText(t[n++%t.length],EW-17,y);}
  };
