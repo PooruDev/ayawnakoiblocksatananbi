@@ -1296,8 +1296,8 @@ function type(){
 }
 function settle(){typed=true;clearTimeout(typing);if(page.scrollHeight<=page.clientHeight+1)typing=setTimeout(()=>{if(state==='reading')close();},READ_PAUSE);}
 function finish(){clearTimeout(typing);paras.forEach((t,i)=>show(i,t.length));settle();}
-// first tap completes the writing; once it is all there, a tap folds the letter away
-body.onclick=()=>{if(state!=='reading')return;if(typed)close();else finish();};
+// a tap on the letter folds it away, even while it is still being written
+sheet.onclick=close;
 
 // rest position of the flying envelope, straight out in front of the bouquet
 function outPose(){
@@ -1387,7 +1387,7 @@ addEventListener('keydown',e=>{
  if(e.key==='Escape')close();
  if(state==='reading'&&(e.key==='Tab'||((e.key==='Enter'||e.key===' ')&&document.activeElement===sheet))){
   e.preventDefault();
-  if(e.key!=='Tab'){if(typed)close();else finish();}else sheet.focus({preventScroll:true});
+  if(e.key!=='Tab')close();else sheet.focus({preventScroll:true});
  }
 });
 function letterFrame(){
@@ -1604,9 +1604,12 @@ build(skin(6.3,.9,false),()=>{
 },3);
 // 2. lid, 3. the bouquet's satin ribbon and bow
 const silk=(u,v)=>mixC('#d3aab4','#fffaf8',1-Math.abs(u));
-build(skin(12.5),()=>{
+const lid=build(skin(12.5),()=>{
  add((u,v)=>ring(.54,.79+v*.26,u),(u,v)=>v>.82||v<.12?C('#fff1f5'):mixC('#8d4a65','#dca0b1',v*.7+Math.sin(u*28)*.22));
  add((u,v)=>ring(.02+v*.52,1.05+.06*(1-v*v),u),(u,v)=>mixC('#e3adbd','#a9607b',v));
+});
+const HINGE=at(0,.82,-.54), AXIS=V(1,0,0);
+build(skin(12.5),()=>{
  add((u,v)=>ring(.49,.6+v*.16,u),silk,'ribbon[]');
  for(const k of [-1,1]){
   add((u,v)=>{const t=v*6.283,l=(1-Math.cos(t))/2;return at(k*l*.56,.68+Math.sin(t)*.2+u*.08*(.3+l)+l*.09,.5+.16*Math.sin(t/2));},silk,'ribbon[]');
@@ -1636,17 +1639,38 @@ const rolls=[];
   rolls.push({m,c,q,i});
  }
 });
-// tap: one roll leaves the jar, flies to her and unrolls into a note
-let pick=null, bag=[];
-btn.onclick=()=>{
- if(pick||!btn.classList.contains('show'))return;
- if(!bag.length)bag=NOTES.map((_,i)=>i).sort(()=>Math.random()-.5);
- const r=rolls[Math.random()*rolls.length|0];
+// tap the jar to lift the lid, then tap a rolled paper to take it out
+let pick=null, bag=[], lidOpen=false, lidT=0, hover=null;
+const onScreen=p=>{const v=jar.localToWorld(p.clone()).project(cam);return [(v.x+1)/2*document.body.clientWidth,(1-v.y)/2*document.body.clientHeight];};
+const nearest=e=>{let best=null,d=38;for(const r of rolls){if(r.out)continue;const [x,y]=onScreen(r.c),n=Math.hypot(e.clientX-x,e.clientY-y)-(r.c.z-Z)*6;if(n<d){d=n;best=r;}}return best;};
+const setLid=o=>{lidOpen=o;hover=null;btn.setAttribute('aria-label',o?'Take a rolled note out of the jar':'Open the jar of little notes');};
+setLid(false);
+const flyS={value:1}, rollMat=material(0,1);rollMat.uniforms.uBorn.value=-99;rollMat.uniforms.uS=flyS;
+rollMat.vertexShader='uniform float uS;\n'+rollMat.vertexShader.replace('position.xy*aSize','position.xy*aSize*uS');
+function take(r){
  reset();rollTiles(r.i,(a,b,d)=>V(a,b,d));
- const m=mesh(flyMat);m.scale.setScalar(FAR);m.position.copy(jar.localToWorld(r.c.clone()));m.quaternion.copy(r.q).premultiply(jar.quaternion);scene.add(m);r.m.visible=false;
- pick={r,m,t:0,open:false};
- jarVisit.left=true; // her first tap sends the waiting butterfly back to the bouquet
+ const m=mesh(rollMat);scene.add(m);r.out=true;r.m.visible=false;
+ // it ends straight ahead of the viewer, exactly as wide as the note it turns into
+ const d=cam.position.distanceTo(V(0,.4,0))*.5, h=document.body.clientHeight;
+ const end=V(0,0,-d).applyMatrix4(cam.matrixWorld), ppw=h/(2*d*Math.tan(cam.fov*Math.PI/360));
+ const wide=Math.min(document.body.clientWidth*.78,300)+12;
+ const from=jar.localToWorld(r.c.clone().add(r.m.position));
+ const neck=jar.localToWorld(V(X,at(0,.7,0).y,Z+.1)), above=jar.localToWorld(V(X,at(0,1.9,0).y,Z+.1));
+ const q0=jar.quaternion.clone().multiply(r.q);
+ const up=jar.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),Math.PI/2));
+ pick={r,m,t:0,open:false,from,neck,above,end,q0,up,s1:wide/(ppw*.56)};
+}
+btn.onclick=e=>{
+ if(pick||!btn.classList.contains('show'))return;
+ jarVisit.left=true; // the waiting butterfly leaves the lid
+ if(!lidOpen){if(rolls.every(r=>r.out))rolls.forEach(r=>r.out=false);setLid(true);return;}
+ if(lidT<.9)return;
+ const left=rolls.filter(r=>!r.out), r=e.detail?nearest(e):left[Math.random()*left.length|0];
+ if(r)take(r);else setLid(false); // a tap away from the papers puts the lid back
 };
+btn.onpointermove=e=>{hover=lidOpen&&!pick&&e.pointerType==='mouse'?nearest(e):null;};
+btn.onpointerleave=()=>{hover=null;};
+addEventListener('pointerdown',e=>{if(lidOpen&&!pick&&!btn.contains(e.target)&&!box.contains(e.target))setLid(false);},true);
 function shut(){
  if(!pick||!pick.open)return;
  box.classList.remove('open');pick=null;btn.focus({preventScroll:true});
@@ -1660,7 +1684,8 @@ return (time,dt)=>{
  jar.visible=time>BEGIN;
  // the nude butterfly: comes over to sprinkle, or when she taps; otherwise it goes about its own day
  jarClock.value=time;
- if(time<=0){jarVisit.left=false;jarVisit.p=0;}
+ if(time<=0){jarVisit.left=false;jarVisit.p=0;setLid(false);lidT=0;if(pick){scene.remove(pick.m);pick=null;box.classList.remove('open');}rolls.forEach(r=>r.out=false);}
+ if(stage.classList.contains('on'))setLid(false);
  const want=time>BEGIN&&!jarVisit.left; // no timer: it waits beside the jar until she taps
  jarVisit.want=want;
  if(time<=0)jarVisit.lp=0;
@@ -1672,9 +1697,10 @@ return (time,dt)=>{
  // the papers drop in one by one through the open neck, and bounce as they land
  for(const r of rolls){
   const u=calm?(time>BEGIN?1:0):clamp((time-DROP-r.i*STEP)/.8,0,1);
-  r.m.visible=u>0&&!(pick&&pick.r===r);
+  r.m.visible=u>0&&!r.out;
+  r.lift=(r.lift||0)+((hover===r?.11:0)-(r.lift||0))*Math.min(1,dt*9);
   const f=Math.min(1,u/.65), g=1-f*f, hop=u>.65?Math.sin((u-.65)/.35*Math.PI)*.12:0;
-  r.m.position.set((X-r.c.x)*g*g,(Y+3.5-r.c.y)*g+hop,(Z-r.c.z)*g*g);
+  r.m.position.set((X-r.c.x)*g*g,(Y+3.5-r.c.y)*g+hop+r.lift,(Z-r.c.z)*g*g);
  }
  // one small settle once the lid is on
  const u=calm?1:clamp((time-READY+.8)/1.4,0,1);
@@ -1686,18 +1712,28 @@ return (time,dt)=>{
  const px=p=>{jar.localToWorld(p).project(cam);return [(p.x+1)/2*w,(1-p.y)/2*h];};
  const [l,top]=px(at(-.72,1.12,0)), [rt,bot]=px(at(.72,-1.08,0));
  Object.assign(btn.style,{left:l+'px',top:top+'px',width:rt-l+'px',height:bot-top+'px'});
+ // the lid swings back on its hinge
+ lidT=clamp(lidT+(lidOpen?dt/.9:-dt/.7),0,1);
+ const o=calm?+lidOpen:sm(0,1,lidT);
+ lid.quaternion.setFromAxisAngle(AXIS,-1.9*o);
+ lid.position.copy(HINGE).sub(HINGE.clone().applyQuaternion(lid.quaternion));lid.position.y+=.14*Math.sin(o*Math.PI/2);
  if(pick&&!pick.open){
-  pick.t=Math.min(1,pick.t+(calm?1:dt/1.6));
-  const a=sm(0,.4,pick.t), b=sm(.35,1,pick.t), m=pick.m;
-  m.position.lerpVectors(jar.localToWorld(pick.r.c.clone()),jar.localToWorld(V(X,Y+3.8,Z+.4)),a).lerp(cam.position.clone().lerp(V(0,.4,0),.62),b);
-  m.rotation.x+=dt*4*(1-b);m.rotation.y+=dt*3*(1-b);
-  if(pick.t>=1){
-   pick.open=true;scene.remove(m);m.geometry.dispose();
-   const col=PAL[pick.r.i%3];
+  pick.t=Math.min(1,pick.t+(calm?1:dt/2.4));
+  const P=pick, m=P.m, a=sm(0,.25,P.t), b=sm(.22,.5,P.t), c=sm(.46,1,P.t);
+  // to the neck, straight up through it, then a slow drift to the viewer
+  m.position.lerpVectors(P.from,P.neck,a).lerp(P.above,b).lerp(P.end,c);
+  m.position.y+=Math.sin(c*Math.PI)*.35;
+  m.quaternion.copy(P.q0).slerp(P.up,a).slerp(cam.quaternion,c);
+  const sc=FAR+(P.s1-FAR)*c;m.scale.setScalar(sc);flyS.value=sc;
+  if(P.t>=1){
+   P.open=true;scene.remove(m);m.geometry.dispose();
+   if(!bag.length)bag=NOTES.map((_,i)=>i).sort(()=>Math.random()-.5);
+   const col=PAL[P.r.i%3];
    paper.textContent=NOTES[bag.pop()];
    paper.style.background=`repeating-linear-gradient(0deg,rgba(150,70,100,.1) 0 1px,transparent 1px 6px),repeating-linear-gradient(90deg,rgba(150,70,100,.1) 0 1px,transparent 1px 6px),${col}`;
    box.classList.add('open');paper.focus({preventScroll:true});
-   paper.animate([{transform:'scaleY(.06)',color:'transparent'},{color:'transparent',offset:.5},{transform:'none'}],{duration:calm?1:800,easing:'ease-out'});
+   const tall=paper.offsetHeight+'px', flat={height:'14px',paddingTop:'0px',paddingBottom:'0px',color:'transparent'};
+   paper.animate([flat,{color:'transparent',offset:.55},{height:tall,paddingTop:'34px',paddingBottom:'34px'}],{duration:calm?1:950,easing:'cubic-bezier(.35,.1,.25,1)'});
   }
  }
 };
