@@ -1296,8 +1296,8 @@ function type(){
 }
 function settle(){typed=true;clearTimeout(typing);if(page.scrollHeight<=page.clientHeight+1)typing=setTimeout(()=>{if(state==='reading')close();},READ_PAUSE);}
 function finish(){clearTimeout(typing);paras.forEach((t,i)=>show(i,t.length));settle();}
-// a tap on the letter folds it away, even while it is still being written
-sheet.onclick=close;
+// first tap completes the writing; the next one folds the letter away
+sheet.onclick=()=>{if(state!=='reading')return;if(typed)close();else finish();};
 
 // rest position of the flying envelope, straight out in front of the bouquet
 function outPose(){
@@ -1387,7 +1387,7 @@ addEventListener('keydown',e=>{
  if(e.key==='Escape')close();
  if(state==='reading'&&(e.key==='Tab'||((e.key==='Enter'||e.key===' ')&&document.activeElement===sheet))){
   e.preventDefault();
-  if(e.key!=='Tab')close();else sheet.focus({preventScroll:true});
+  if(e.key!=='Tab')sheet.click();else sheet.focus({preventScroll:true});
  }
 });
 function letterFrame(){
