@@ -80,7 +80,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
 document.body.appendChild(renderer.domElement);
 const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(34,1,.1,100);
 const CH='lily()bom[]rse{}a<>f-pn01=;zu,';
-const MSG='bibi'; // the words every tile spells (only the pendant's plain '-' tiles keep their shape)
+const MSG='bibizion'; // the words every tile spells (only the pendant's plain '-' tiles keep their shape)
 const cv=document.createElement('canvas');cv.width=cv.height=384;
 const cx=cv.getContext('2d');cx.font='bold 56px monospace';cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='#fff';
 [...CH].forEach((g,i)=>cx.fillText(g,(i%6)*64+32,(i/6|0)*64+34));
@@ -851,7 +851,13 @@ function fly(f,t){
   if(dl<room)p.addScaledVector(dv.divideScalar(dl||1),room-dl);
  }
  const jw=f.i===2?jarVisit.w:0;
- if(f.i===2){if(jw>0)near=jw;p=jarFlight(f,p,t);}
+ const land=f.i===2?jarVisit.land:0; // 0 flying, 1 perched on the jar's lid
+ if(f.i===2){if(jw>0)near=jw;p=jarFlight(f,p,t);
+  if(land>0){ // a slow fluttering descent; taking off retraces the same soft arc, so it never jumps
+   p=p.clone().lerp(jarVisit.perch(t),land);const air=Math.sin(land*Math.PI);
+   p.y+=air*.4+Math.sin(t*7)*.03*air;p.x+=Math.sin(t*3.1)*.08*air;
+  }
+ }
  const hw=(cr&&cr.grip)?cw*cr.g:0; // how fully it is holding the envelope right now
  if(cw>0){
   // fly round the bouquet to the letter (and back again), feet on its edge while holding, clear of it once let go
@@ -873,6 +879,10 @@ function fly(f,t){
   CQ.slerp(IQ,rk);
  }
  if(hw>0){holdPose(f,cr,HQ);CQ.slerp(HQ,hw);}
+ if(land>0){ // resting: looking about slowly
+  ID.copy(cam.position).sub(p).normalize().applyAxisAngle(UP,.22*Math.sin(t*.41)+.1*Math.sin(t*.97));
+  pose(IQ,ID,-.62+.05*Math.sin(t*.73),.07*Math.sin(t*.53));CQ.slerp(IQ,land);
+ }
  f.g.quaternion.copy(CQ);
  f.g.scale.setScalar(.8);
  const wild=.65+.5*(.8+.2*Math.sin(t*.7+f.ph))*Math.sin(t*(13+f.i*1.7)+f.ph), gentle=.55+.42*Math.sin(t*6.5+f.i);
@@ -888,8 +898,12 @@ function fly(f,t){
   const calmW=clamp(.5+.28*Math.sin(t*1.5+f.ph*2)+fl,.15,1.1), hopW=.65+.45*Math.sin(t*20+f.i), hw2=Math.min(1,idl.hop*3);
   flap+=(calmW+(hopW-calmW)*hw2-flap)*rk;
  }
+ if(land>0){
+  const m=t%5.3, fl=m<1.1?Math.sin(m/1.1*Math.PI)*Math.sin(m*17)*.3:0;
+  flap+=(.5+.2*Math.sin(t*1.25)+.05*Math.sin(t*2.9)+fl-flap)*sm(.7,1,land); // still beating until its feet are down
+ }
  // never in the flowers or the paper: stay clear by a hand's breadth (closer while it holds the letter)
- p.addScaledVector(f.sep,1-hw); // the gentle offset that keeps butterflies apart (not while gripping the letter)
+ p.addScaledVector(f.sep,(1-hw)*(1-land)); // the gentle offset that keeps butterflies apart (not while gripping the letter)
  const raw=jw>0?p.clone():null; // beside the jar it is in open air, where the petal avoidance only made it shake
  steer(f,p,flap,.3-.16*Math.max(hw,hold)-.1*(f.i===MUSIC?near:0)-.18*rk*(1-(idl?Math.min(1,idl.hop*3):0)));
  if(raw)p.lerp(raw,sm(.5,.95,jw));
@@ -1211,7 +1225,7 @@ void main(){
   A3.needsUpdate=A1.needsUpdate=A2.needsUpdate=true;
  }
  reset();
- return{reset,update,scale:v=>{mat.uniforms.uScale.value=v;}};
+ return{reset,update,done:()=>active&&st.every(v=>v===5),scale:v=>{mat.uniforms.uScale.value=v;}};
 })();
 letterMesh.visible=false;
 
@@ -1431,19 +1445,24 @@ let tap=null,lastTap=-9;
 el.onpointerdown=e=>{tap=ptr.size?null:{x:e.clientX,y:e.clientY};ptr.set(e.pointerId,e);el.setPointerCapture(e.pointerId);};
 el.addEventListener('pointerup',()=>callButterfly(time)); // a tap or the end of a turn
 el.onpointercancel=e=>{ptr.delete(e.pointerId);pinch=0;tap=null;};
-el.onpointerup=e=>{ptr.delete(e.pointerId);pinch=0;if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10){if(hits(e)){lastTap=performance.now();open();}else if(pendHit(e)){lastTap=performance.now();if(window.__music)window.__music.toggle();pendPoke();}}tap=null;};
+el.onpointerup=e=>{ptr.delete(e.pointerId);pinch=0;if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10){if(hits(e)){lastTap=performance.now();open();}else if(perchHit(e)){lastTap=performance.now();jarVisit.left=true;}else if(pendHit(e)){lastTap=performance.now();if(window.__music)window.__music.toggle();pendPoke();}}tap=null;};
 el.onpointermove=e=>{
- const o=ptr.get(e.pointerId);if(!o){el.style.cursor=hits(e)||pendHit(e)?'pointer':'';return;}if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10)return;ptr.set(e.pointerId,e);touched=time;
+ const o=ptr.get(e.pointerId);if(!o){el.style.cursor=hits(e)||pendHit(e)||perchHit(e)?'pointer':'';return;}if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10)return;ptr.set(e.pointerId,e);touched=time;
  if(ptr.size===2){const[a,b]=[...ptr.values()], d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(pinch)zoom=clamp(zoom*d/pinch,1,4);pinch=d;}
  else{yaw+=(e.clientX-o.clientX)*.008;pitch=clamp(pitch+(e.clientY-o.clientY)*.004,-.3,.9);}
 };
 el.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),1,4);},{passive:false});
 let time=0,last=performance.now(),tapped=false;
-el.ondblclick=e=>{if(state!=='idle'||performance.now()-lastTap<800||hits(e)||pendHit(e))return;time=0;resetLetter();spin=0;yaw=0;touched=-9;placed=false;tapped=false;carry=null;bouquet.add(letterMesh);gone=false;fairy=null;DIS.value=0;DUST.reset();};
+function perchHit(e){
+ if(jarVisit.left||jarVisit.land<.5||jarT>17.5)return false;
+ const r=el.getBoundingClientRect(), p=flies[2].g.position.clone().project(cam);
+ return Math.hypot(e.clientX-r.left-(p.x+1)/2*r.width,e.clientY-r.top-(1-p.y)/2*r.height)<34;
+}
+el.ondblclick=e=>{if(state!=='idle'||performance.now()-lastTap<800||hits(e)||pendHit(e)||perchHit(e))return;time=0;resetLetter();spin=0;yaw=0;touched=-9;placed=false;tapped=false;carry=null;bouquet.add(letterMesh);gone=false;fairy=null;DIS.value=0;DUST.reset();};
 function resize(){const w=document.body.clientWidth,h=document.body.clientHeight;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();DUST.scale(renderer.domElement.height/(2*Math.tan(cam.fov*Math.PI/360)));}
 addEventListener('resize',resize);resize();
 // ───────── the note jar: part of the bouquet's world, built by the same tiles and the same shader ─────────
-const jarVisit={w:0,p:0,left:false,spot:t=>V(3.05+Math.sin(t*1.15)*.4,.15+Math.sin(t*2.3)*.14,.5+Math.cos(t*1.15)*.25)};
+const jarVisit={w:0,p:0,lp:0,land:0,perch:null,left:false,spot:t=>V(-2.7+Math.sin(t*1.15)*.45,4.75+Math.sin(t*2.3)*.14,.5+Math.cos(t*1.15)*.25)};
 // one continuous flight to the jar and back: it circles round the bouquet on springs, so it can never jump
 function jarFlight(f,home,t){
  const want=jarVisit.want, dt=Math.min(dtNow,.05);
@@ -1466,22 +1485,51 @@ function jarFlight(f,home,t){
 const jarFrame=(()=>{
 // ── write your own little notes here ──
 const NOTES=[
- "You make ordinary days feel softer.",
- "Ayaw kalimot og kaon, zi.",
- "I'm proud of you, even on the quiet days.",
- "Pahuway pud ha. You've done enough today.",
- "I still smile at our random conversations.",
- "Your smile is one of my favorite things.",
- "No pressure, no rush. I just hope you're okay.",
- "You deserve beautiful things, always.",
- "Kaya ra na nimo. I believe in you.",
- "Merry Christmas, zi. I hope today is kind to you."
+ "If naa kay extra time, pahulam ko. If naa pud kay extra lambing, mas maayo",
+ "I hope naa kay nindot nga dream tonight. Ayaw lang ko apila kung nightmare",
+ "ayaw kalimot ug pahulay bibi hehe",
+ "Laag ta? Ako bahala sa destination, ikaw bahala sa imong outfit",
+ "Pwede mangayo ug hug? Kanang dugay dugay gamay baa",
+ "Miss nako tong random laag nato nga walay exact plans, basta go lang ta ay hahshsha",
+ "Naa na pud kay ganahan nga slippers? Pa send daw sa link or picture, ako palit bi",
+ "Unsaon na lang imong cravings kung sirado ang Potato Corner?",
+ "kamisss ga send kag random picture",
+ "i misss youuuu te zion",
+ "When was our last random ride? Murag pwede na nato usbon.",
+ "hantud karon wapa japon ta ka buldak date",
+ "I hope naa kay daghan pang bus rides nga makatulog ka peacefully.",
+ "ollie and maddie deserve a whole day nga sila ra atong atimanon. Laag ta with the babies? over sa fantasy",
+ "kanus a paman tawn ta mag family time nila maddie og ollie no",
+ "ni chat si maddie sa aho nga di daw sya ganahan borken family",
+ "Pwede pa ba ko mang flirt or expired na akong membership?",
+ "I hope you miss me a little. Gamay ra gud, ayaw ka pressure bibi",
+ "I wonder if nag practice pa ka ug ukulele",
+ "huyy pag amping danghag baya ka daaa",
+ "ampingi imong likod bibii",
+ "ka miss makauban og pwd",
+ "Gusto ko makadungog sa imong voice. Bisan unsa imong chika pero lutang raba ko usahay",
+ "Kumusta na imong collection sa mga anik anik? hahshshsha",
+ "naa pa sa aho ag perfume nimo ay, kahumot bibi zion",
+ "gwapa na gajud? sobra baby heheheh",
+ "Eat properly ha, dili kay maghulat pa nga gutomon kaayo",
+ "I wonder unsa imong gibuhat karon",
+ "permi man taka ma remember sa mga butang oy",
+ "wapako ka hatag bisag usa nga bouquet nimo ay, laag ta surigao et hahshh",
+ "I wonder unsa na pud imong latest chika. Basin daghan na kaayo kog na miss",
+ "pila na kaha kabuok imong hair ties karon?",
+ "unsay ganahan nimo nga bag te? ask lang",
+ "Coffee or fruit shake date? Ikaw pili, pero bawal mango juice.",
+ "I hope your day goes suspiciously well. Murag di ko ganahan nga ikaw ra pirmi swertehon bai charr"
 ];
 const $j=id=>document.getElementById(id), btn=$j('jar'), box=$j('jnote'), paper=$j('jpaper');
-const BEGIN=11.5, DROP=21, STEP=.28, READY=27.8;
+const BEGIN=0, DROP=10.5, STEP=.28, READY=17.3; // seconds after the bouquet has settled
 // where it stands: lower right, a little behind the wrapper, its base level with the bouquet's foot
-const X=2.5, Z=-1, Y=-4.4, S=1.4;
-const jar=new THREE.Group();scene.add(jar); // not inside the turning bouquet, so it stays still
+const X=-2.29, Z=0, Y=-1.45, S=1.47, LEAN=.115, TIP=.17; // low on the left, its right side tucked behind the wrapper
+const jarClock={value:-1};
+const jar=new THREE.Group();scene.add(jar);
+jar.quaternion.setFromEuler(new THREE.Euler(TIP,0,LEAN,'ZXY'));
+const PIVOT=V(X,Y,Z), REST_AT=PIVOT.clone().sub(PIVOT.clone().applyQuaternion(jar.quaternion)); // tilts about the middle of its base
+jar.position.copy(REST_AT);jar.updateMatrixWorld(); // not inside the turning bouquet, so it stays still
 const O=V(0,0,0), mats=[];
 // the bouquet's own material, with its own way of travelling: every tile starts as a speck of fairy dust shaken from
 // the nude butterfly's wings, at wherever the butterfly was at that moment. It sinks, swirls on a light breeze,
@@ -1489,14 +1537,15 @@ const O=V(0,0,0), mats=[];
 const HN=32, HDT=.2, hist=Array.from({length:HN},()=>V(X,0,Z)); // where the butterfly has been (the last 6 seconds)
 let histK=-1e9;
 const remember=(time,p)=>{
+ time=Math.max(0,time);
  const k=Math.floor(time/HDT);
- if(k<histK||k-histK>HN){hist.forEach(h=>h.copy(p));histK=k;} // first frame or replay
+ if(time<=0||k<histK||k-histK>HN){hist.forEach(h=>h.copy(p));histK=k;} // first frame or replay
  while(histK<k)hist[++histK%HN].copy(p);
  hist[(k+1)%HN].copy(p);
 };
 const DUST_PATH=`
  float h1=fract(s*13.17), h2=fract(s*29.71), h3=fract(s*47.33), h4=fract(s*71.93);
- float T=.4+uLate+(aPos.y+4.5)*.55+s*2.2;       // when it settles into the jar
+ float T=.4+uLate+(aPos.y-uBase+.1)*.55+s*3.;        // when it settles into the jar
  float D=2.9+1.3*h1;                            // every speck has its own pace
  float tb=T-D, age=clamp(uTime-tb,0.,D);
  b=age/D;
@@ -1505,7 +1554,7 @@ const DUST_PATH=`
  from+=vec3((h2-.5)*.75, -.15-.3*h3, -.08-.22*h4); // from under and behind the wings
  float e=b*b*(1.7-.7*b);                        // lingers near the butterfly, then travels
  vec3 c1=from+vec3(-.15,-.85,0.);
- vec3 c2=uTo+vec3(1.15,3.3,.6);                 // bows outward on the way down
+ vec3 c2=uTo+vec3(.9,2.7,.6);                  // bows outward on the way down
  vec3 end=aPos+vec3(0.,.35,0.);
  float iv=1.-e;
  vec3 road=iv*iv*iv*from+3.*iv*iv*e*c1+3.*iv*e*e*c2+e*e*e*end;
@@ -1518,23 +1567,20 @@ const DUST_PATH=`
  road.y-=(.05+.09*h4)*age*(1.-b);               // a slow sink from the very start
  float gather=smoothstep(.68,1.,b);
  p=mix(road,aPos,gather);
- // only some specks show on the way, so the trail stays airy; the rest appear as they reach the jar
- float star=step(h2,.16);
- float twinkle=.75+.45*pow(.5+.5*sin(uTime*(4.+5.*h3)+h4*30.),3.);
- float speck=mix(smoothstep(.72,.9,b), 1.7*smoothstep(0.,.07,b)*twinkle, star);
- dustSize=mix(speck,1.,gather);
+ // the jar's own tiles and nothing else: each one is in view from the moment it leaves the wings
+ dustSize=mix(.55,1.,b)*smoothstep(0.,.06,b);
 `;
 const skin=(late,alpha=1,depth=true)=>{
- const m=material(0);m.uniforms.uHist={value:hist};m.uniforms.uA={value:alpha};m.uniforms.uTo={value:V(X,-2.7,Z)};
+ const m=material(0);m.uniforms.uTime=jarClock;m.uniforms.uBase={value:Y};m.uniforms.uHist={value:hist};m.uniforms.uA={value:alpha};m.uniforms.uTo={value:V(X,Y+1.7,Z)};
  m.vertexShader=m.vertexShader
-  .replace('uniform float uTime,',`uniform vec3 uHist[${HN}],uTo;uniform float uTime,`)
+  .replace('uniform float uTime,',`uniform float uBase;uniform vec3 uHist[${HN}],uTo;uniform float uTime,`)
   .replace('void main(){','void main(){\n float dustSize=1.;')
   .replace('float c=b-1.,',DUST_PATH.replace(' p=mix(road,aPos,gather);',' vec3 dustP=mix(road,aPos,gather);')+'\n float c=b-1.,')
   .replace('vec4 mv=modelViewMatrix*vec4(p,1.);','p=dustP;\n vec4 mv=modelViewMatrix*vec4(p,1.);')
   .replace('aSize*(1.+sin(b*3.1416)*mix(1.4,.7,bf))','aSize*dustSize');
  m.fragmentShader=m.fragmentShader
-  .replace('uniform sampler2D uMap;','uniform sampler2D uMap;uniform float uA,uTime;')
-  .replace('+spec,1.);','+spec,mix(1.,uA,vF));\n vec3 glit=fract(vS*5.77)<.3?vec3(.93,.70,.38):mix(vec3(.93,.45,.65),vec3(1.,.74,.84),fract(vS*9.1));\n glit=mix(glit,vec3(1.,.96,.9),pow(.5+.5*sin(uTime*7.+vS*60.),8.)*.7);\n gl_FragColor=mix(vec4(glit,1.),gl_FragColor,vF);');
+  .replace('uniform sampler2D uMap;','uniform sampler2D uMap;uniform float uA;')
+  .replace('+spec,1.);','+spec,mix(1.,uA,vF));');
  m.transparent=alpha<1;m.depthWrite=depth;mats.push([m,late]);return m;
 };
 const add=(P,col,word='[]-paper')=>surf(P,col,word,O,0,0);
@@ -1544,8 +1590,8 @@ const at=(x,y,z)=>V(X+x*S,Y+(y+1.08)*S,Z+z*S), ring=(r,y,u)=>at(Math.sin(u*Math.
 const prof=[[0,-1.08],[.55,-1.07],[.68,-.95],[.7,.3],[.62,.5],[.45,.62],[.45,.8]];
 const side=v=>{const x=v*(prof.length-1),i=Math.min(prof.length-2,x|0),f=x-i,a=prof[i],b=prof[i+1];return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];};
 // 1. glass: faint blush with the wrapper's pale flecks, then its mauve edges and reflections
-build(skin(17.8,.27,false),()=>add((u,v)=>{const [r,y]=side(v);return ring(r,y,u);},(u,v)=>Math.sin(u*48)*Math.sin(v*34)>.9?C('#ffffff'):mixC('#fdeef3','#dca0b1',Math.abs(Math.sin(u*14))*.4+(v<.3?.3:0))),2);
-build(skin(17.8,.9,false),()=>{
+build(skin(6.3,.27,false),()=>add((u,v)=>{const [r,y]=side(v);return ring(r,y,u);},(u,v)=>Math.sin(u*48)*Math.sin(v*34)>.9?C('#ffffff'):mixC('#fdeef3','#dca0b1',Math.abs(Math.sin(u*14))*.4+(v<.3?.3:0))),2);
+build(skin(6.3,.9,false),()=>{
  for(const e of [-.5,.5])add((u,v)=>{const [r,y]=side(v);return ring(r+.012,y,e+u*.025);},(u,v)=>mixC('#8d4a65','#dca0b1',v));
  for(const [r,y] of [[.67,-1.02],[.47,.8]])add((u,v)=>ring(r,y+v*.05,u),()=>C('#d9a0b3'));
  add((u,v)=>ring(.715,-.82+v*1.05,-.27+u*.028),()=>C('#ffffff'));
@@ -1553,7 +1599,7 @@ build(skin(17.8,.9,false),()=>{
 },3);
 // 2. lid, 3. the bouquet's satin ribbon and bow
 const silk=(u,v)=>mixC('#d3aab4','#fffaf8',1-Math.abs(u));
-build(skin(23),()=>{
+build(skin(12.5),()=>{
  add((u,v)=>ring(.54,.79+v*.26,u),(u,v)=>v>.82||v<.12?C('#fff1f5'):mixC('#8d4a65','#dca0b1',v*.7+Math.sin(u*28)*.22));
  add((u,v)=>ring(.02+v*.52,1.05+.06*(1-v*v),u),(u,v)=>mixC('#e3adbd','#a9607b',v));
  add((u,v)=>ring(.49,.6+v*.16,u),silk,'ribbon[]');
@@ -1572,9 +1618,11 @@ function rollTiles(i,T){
  for(const s of [-1,1])add((u,v)=>{const a=u*Math.PI,r=.008+v*.11;return T(s*.274,Math.cos(a)*r,Math.sin(a)*r);},(u,v)=>Math.sin(v*16+u*3.14)>.2?C(col):mixC(col,'#8d4a65',.55));
 }
 let k=11;const R=()=>(k=k*16807%2147483647)/2147483647;
+jarVisit.perch=t=>at(.34+.02*Math.sin(t*.37),1.1,.34).add(V(0,.27+.008*Math.sin(t*1.7),0)).applyMatrix4(jar.matrixWorld);
 const flyMat=material(0,1);flyMat.uniforms.uBorn.value=-99;
 const rolls=[];
-[[-4.12,3],[-3.86,3],[-3.6,3],[-3.34,3],[-3.08,2],[-2.82,2]].forEach(([y,n],row)=>{
+[[.28,3],[.54,3],[.8,3],[1.06,3],[1.32,2],[1.58,2]].forEach(([h,n],row)=>{
+ const y=Y+h;
  for(let j=0;j<n;j++){
   const i=rolls.length, x=(j-(n-1)/2)*.52+(R()-.5)*.1, c=V(X+x,y+(R()-.5)*.05,Z+(row%2?.22:.45)-Math.abs(x)*.25);
   const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,(R()-.5)*.8,(R()-.5)*.55));
@@ -1589,7 +1637,7 @@ btn.onclick=()=>{
  if(!bag.length)bag=NOTES.map((_,i)=>i).sort(()=>Math.random()-.5);
  const r=rolls[Math.random()*rolls.length|0];
  reset();rollTiles(r.i,(a,b,d)=>V(a,b,d));
- const m=mesh(flyMat);m.position.copy(r.c);m.quaternion.copy(r.q);scene.add(m);r.m.visible=false;
+ const m=mesh(flyMat);m.position.copy(jar.localToWorld(r.c.clone()));m.quaternion.copy(r.q).premultiply(jar.quaternion);scene.add(m);r.m.visible=false;
  pick={r,m,t:0,open:false};
  jarVisit.left=true; // her first tap sends the waiting butterfly back to the bouquet
 };
@@ -1605,33 +1653,37 @@ return (time,dt)=>{
  for(const [m,late] of mats)m.uniforms.uLate.value=calm?(time>BEGIN?-99:1e9):late;
  jar.visible=time>BEGIN;
  // the nude butterfly: comes over to sprinkle, or when she taps; otherwise it goes about its own day
- if(time<1){jarVisit.left=false;jarVisit.p=0;}
+ jarClock.value=time;
+ if(time<=0){jarVisit.left=false;jarVisit.p=0;}
  const want=time>BEGIN&&!jarVisit.left; // no timer: it waits beside the jar until she taps
  jarVisit.want=want;
+ if(time<=0)jarVisit.lp=0;
+ const sit=want&&time>READY; // the jar is finished: come down and stay
+ jarVisit.lp=clamp(jarVisit.lp+(sit?dt/3:-dt/1.6),0,1);jarVisit.land=sm(0,1,jarVisit.lp);
  jarVisit.p=clamp(jarVisit.p+(want?dt:-dt)/1.8,0,1);jarVisit.w=sm(0,1,jarVisit.p);
  // the jar's own tiles are the fairy dust: remember the butterfly's path, so each speck falls from where it really was
- remember(time,flies[2].g.position);
+ remember(time,jar.worldToLocal(flies[2].g.position.clone()));
  // the papers drop in one by one through the open neck, and bounce as they land
  for(const r of rolls){
   const u=calm?(time>BEGIN?1:0):clamp((time-DROP-r.i*STEP)/.8,0,1);
   r.m.visible=u>0&&!(pick&&pick.r===r);
   const f=Math.min(1,u/.65), g=1-f*f, hop=u>.65?Math.sin((u-.65)/.35*Math.PI)*.12:0;
-  r.m.position.set((X-r.c.x)*g*g,(-.9-r.c.y)*g+hop,(Z-r.c.z)*g*g);
+  r.m.position.set((X-r.c.x)*g*g,(Y+3.5-r.c.y)*g+hop,(Z-r.c.z)*g*g);
  }
  // one small settle once the lid is on
  const u=calm?1:clamp((time-READY+.8)/1.4,0,1);
- jar.position.y=.11*Math.sin(u*15)*Math.exp(-u*4)*(1-u);
+ jar.position.copy(REST_AT);jar.position.y+=.11*Math.sin(u*15)*Math.exp(-u*4)*(1-u);jar.updateMatrixWorld();
  btn.classList.toggle('show',time>READY&&!stage.classList.contains('on'));
  // the tap area follows the jar on screen
  cam.updateMatrixWorld();
  const w=document.body.clientWidth,h=document.body.clientHeight;
- const px=p=>{p.project(cam);return [(p.x+1)/2*w,(1-p.y)/2*h];};
+ const px=p=>{jar.localToWorld(p).project(cam);return [(p.x+1)/2*w,(1-p.y)/2*h];};
  const [l,top]=px(at(-.72,1.12,0)), [rt,bot]=px(at(.72,-1.08,0));
  Object.assign(btn.style,{left:l+'px',top:top+'px',width:rt-l+'px',height:bot-top+'px'});
  if(pick&&!pick.open){
   pick.t=Math.min(1,pick.t+(calm?1:dt/1.6));
   const a=sm(0,.4,pick.t), b=sm(.35,1,pick.t), m=pick.m;
-  m.position.lerpVectors(pick.r.c,V(X,-.6,Z+.4),a).lerp(cam.position.clone().lerp(V(0,.4,0),.62),b);
+  m.position.lerpVectors(jar.localToWorld(pick.r.c.clone()),jar.localToWorld(V(X,Y+3.8,Z+.4)),a).lerp(cam.position.clone().lerp(V(0,.4,0),.62),b);
   m.rotation.x+=dt*4*(1-b);m.rotation.y+=dt*3*(1-b);
   if(pick.t>=1){
    pick.open=true;scene.remove(m);m.geometry.dispose();
@@ -1644,25 +1696,74 @@ return (time,dt)=>{
  }
 };
 })();
+// ───────── the ending: once the fairy dust has faded, the bouquet lies down and the jar is made beside it ─────────
+const LIE_WAIT=2, LIE_TIME=4.8, JAR_WAIT=.6, LIE_SIZE=.91;
+// the finished picture is laid out in the pixels of the 864×1152 reference photo, as seen from this camera
+const refCam=new THREE.PerspectiveCamera(34,.75,.1,100);
+refCam.position.set(0,.4+Math.sin(.12)*20.35,Math.cos(.12)*20.35);refCam.lookAt(0,.4,0);refCam.updateMatrixWorld();
+const ref=(px,py,z=0)=>{const d=V(px/432-1,1-py/576,.5).unproject(refCam).sub(refCam.position);return d.multiplyScalar((z-refCam.position.z)/d.z).add(refCam.position);};
+const LIE_Q=new THREE.Quaternion().setFromEuler(new THREE.Euler(.16,-.08,-.56,'ZXY')); // head up to the right, stems down to the left
+const LIE_P=ref(552,478).sub(V(0,1.5,0).multiplyScalar(LIE_SIZE).applyQuaternion(LIE_Q));  // where the middle of the blooms comes to rest
+let dustEnd=null, lie=0, jarT=-1;
+const endingUpdate=()=>{
+ if(!fairy)dustEnd=null; // not there yet, or replayed
+ else if(dustEnd===null&&gone&&(DUST.done()||time>fairy.t0+36))dustEnd=time;
+ const since=dustEnd===null?-1:time-dustEnd-LIE_WAIT;
+ lie=smoother(clamp(since/LIE_TIME,0,1));
+ jarT=Math.max(-1,since-LIE_TIME-JAR_WAIT);
+};
+// soft shadows that give the two a place to rest
+const shadow=(w,h,x,y,turn)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:shade.material.map,transparent:true,depthWrite:false,opacity:0}));m.position.set(x,y,-4);m.rotation.z=turn;m.renderOrder=-1;scene.add(m);return m;};
+const bedShade=shadow(12.5,7.5,.7,-1.4,.75), jarShade=shadow(4.1,1.4,-2.47,-1.92,0);
+// the pendant stops swinging and lies against the wrapper
+const PERCH=[[464,246,2.2,.3,.86],[712,362,3.2,-.55,.8],[622,410,3.6,.5,.74]] // ref x, ref y, depth, tilt, size: pink, lavender, nude
+ .map(([x,y,z,r,k],i)=>({p:ref(x,y,z),q:refCam.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),r)),k,i}));
+[PERCH[1],PERCH[2]]=[{...PERCH[2],i:1},{...PERCH[1],i:2}]; // lavender in the middle, nude upper right
+function settle(){
+ flies.forEach((f,i)=>{
+  const w=sm(0,1,(jarT-(i===2?17.5:2+i))/3); // the nude one finishes making the jar first
+  if(w<=0)return;
+  const a=PERCH[i];
+  f.g.position.lerp(a.p,w);f.g.quaternion.slerp(a.q,w);f.g.scale.setScalar(.8+(a.k-.8)*w);
+  const flap=.42+.16*Math.sin(time*1.6+i*2);
+  f.wings[0].rotation.y+=(flap-f.wings[0].rotation.y)*w;f.wings[1].rotation.y=-f.wings[0].rotation.y;
+  if(w>.5)f.legs.visible=false;
+ });
+}
+const _lq2=new THREE.Quaternion(), _ld=V(0,-Math.cos(.45),Math.sin(.45)), _lp=V(0,0,1);
+function pendLie(){
+ if(!PEND.length)return;
+ const q=PEND[0].pend;q.scale.setScalar(1+(LIE_SIZE-1)*lie);
+ if(lie<=0)return;
+ pendFrame(_ld,_lp,0);_pM.makeBasis(_pX,_pY,_pZ);_lq2.setFromRotationMatrix(_pM).premultiply(bouquet.quaternion);
+ q.quaternion.slerp(_lq2,lie);
+}
 renderer.setAnimationLoop(now=>{
  const dt=clamp((now-last)/1000,0,.05);time+=dt;holdLetter(time,dt);last=now;uTime.value=time;dtNow=dt;
  if(fairy&&time>=fairy.t0+CT.leave0+.5&&!ptr.size)spin+=dt; // the bouquet turns only once the fairy dust starts falling
  if(time>MU.go-.5&&time<T.free&&!ptr.size&&time-touched>1.5){const home=Math.round(yaw/6.2832)*6.2832;yaw+=(home-yaw)*Math.min(1,dt*2);pitch+=(.12-pitch)*Math.min(1,dt*2);}
- bouquet.rotation.y=yaw+Math.sin(spin*.35)*.75;
+ endingUpdate();
+ if(lie>0){const k=1-Math.exp(-dt*2);yaw+=(Math.round(yaw/TAU)*TAU-yaw)*k;pitch+=(.12-pitch)*k;}
+ bouquet.quaternion.setFromAxisAngle(UP,yaw+Math.sin(spin*.35)*.75).slerp(LIE_Q,lie);
+ bouquet.position.copy(LIE_P).multiplyScalar(lie);
+ bouquet.scale.setScalar(1+(LIE_SIZE-1)*lie);
+ bedShade.material.opacity=.16*lie;jarShade.material.opacity=.22*sm(5,9,jarT);
  bouquet.updateMatrixWorld();invB.copy(bouquet.matrixWorld).invert();
- const tan=Math.tan(cam.fov*Math.PI/360), dist=(Math.max(5.3/tan,4.2/tan/cam.aspect)+2)/zoom;
- cam.position.set(0,.4+Math.sin(pitch)*dist,Math.cos(pitch)*dist);cam.lookAt(0,.4,0);
+ const tan=Math.tan(cam.fov*Math.PI/360), wide=Math.max(5.3/tan,4.2/tan/cam.aspect)+2, fit=Math.min(20.35*tan/4.75,20.35*tan*cam.aspect/4.35), dist=(wide+(20.35-wide)*lie)/zoom, look=.4-.1*lie;
+ cam.zoom=1+(fit-1)*lie;cam.updateProjectionMatrix(); // same lens and distance as the reference, only enlarged to fit the screen
+ cam.position.set(0,look+Math.sin(pitch)*dist,Math.cos(pitch)*dist);cam.lookAt(0,look,0);
  letterFrame();
  letterOn=letterMesh.visible&&(state==='idle'||state==='carrying');
  if(letterOn){letterMesh.updateWorldMatrix(true,false);invL.copy(letterMesh.matrixWorld).invert();letterS=letterMesh.scale.x;letterN.set(0,0,1).applyQuaternion(letterMesh.getWorldQuaternion(_lq));}
  {const pl=!!(window.__music&&window.__music.playing);
-  pendUpdate(dt,time);
+  pendUpdate(dt,time);pendLie();
   for(const q of PEND){q.note.visible=!pl;q.pause.visible=pl;q.hg.visible=pl;if(pl)q.hg.scale.setScalar(1+.05*Math.sin(time*2.6));}}
  flies.forEach(f=>fly(f,time));
  if(!tapped&&time>=MU.press&&flies[MUSIC].g.position.distanceTo(PST.B)<1){tapped=true;pendPoke();if(window.__music)window.__music.start();}
  apart();
  DUST.update(dt,time);
- jarFrame(time,dt);
+ jarFrame(jarT,dt);
+ settle();
  renderer.render(scene,cam);
 });
 })();
